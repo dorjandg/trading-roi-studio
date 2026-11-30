@@ -1,6 +1,6 @@
 // Cloudflare Access must protect /api/staff/* at the edge.
 // This endpoint updates one product only; it never bulk-replaces the catalog.
-import {normalizePosCodes} from '../../_shared/glam-pos.js';
+import {mergePosFields} from '../../_shared/glam-pos.js';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 export async function onRequestPut({request,env}){
  if(!request.headers.get('Cf-Access-Jwt-Assertion'))return json({error:'Staff login required'},401);
@@ -16,12 +16,12 @@ export async function onRequestPut({request,env}){
   // Editing an existing published product does not silently change its visibility.
   // Publish/Unpublish will be a separate explicit action.
   const status=existing?.status||'unpublished';
-  const clean={...p,name:p.name??'',catalog_status:status};
-  try{if(Object.hasOwn(p,'pos_plus_codes'))clean.pos_plus_codes=normalizePosCodes(p.pos_plus_codes);else if(existing?.data){const old=JSON.parse(existing.data);if(Object.hasOwn(old,'pos_plus_codes'))clean.pos_plus_codes=old.pos_plus_codes}}catch(e){return json({error:e.message},400)}
+  let clean;
+  try{clean=mergePosFields({...p,name:p.name??'',catalog_status:status},existing?.data?JSON.parse(existing.data):{},input.pos_plus_update)}catch(e){return json({error:e.message},400)}
   if(status==='published'&&(!String(clean.name||'').trim()||!String(clean.brand||'').trim()||!String(clean.category||'').trim()||!String(clean.price??'').trim()||!Number.isFinite(Number(clean.price))||Number(clean.price)<0))return json({error:'Published products require name, brand, collection and valid price. Unpublish to save incomplete details.'},400);
   const saved=await env.GLAM_DB.prepare('INSERT INTO glam_catalog (id,data,status,updated_at) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at WHERE glam_catalog.status=excluded.status').bind(p.id,JSON.stringify(clean),status,new Date().toISOString()).run();
   if(saved.meta?.changes===0)return json({error:'Publication status changed; reload and retry'},409);
-  return json({ok:true,id:p.id,status});
+  return json({ok:true,id:p.id,status,pos_plus_codes:clean.pos_plus_codes||{},pos_plus_size_codes:clean.pos_plus_size_codes||{}});
  }catch{return json({error:'Could not save product'},503)}
 }
 
