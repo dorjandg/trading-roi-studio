@@ -1,7 +1,7 @@
 name: GLAM catalog release checks
 on:
   push:
-    branches: [main, glam-production-catalog-integration]
+    branches: [main, glam-production-catalog-integration, glam-pos-plus-review]
   pull_request:
     paths:
       - 'glam/staff/**'
@@ -43,3 +43,6 @@ jobs:
 
       - name: Test image upload validation and R2 persistence with mocked storage
         run: node tests/glam-upload-api.mjs
+
+      - name: POS Plus regression tests
+        run: node tests/glam-pos.mjs
