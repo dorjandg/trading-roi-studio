@@ -206,6 +206,7 @@ async function api(url, body) {
     throw Error("Hyr përsëri me llogarinë e stafit.");
   }
   const result = await response.json();
+  if(owner && response.status===423){lockOwner();throw Error(language==='en'?'Owner PIN required':'Kërkohet PIN i pronarit');}
   if (!response.ok) {
     throw Error(apiMessageSources.get(result.error) ?? result.error ?? "Shërbimi është përkohësisht i padisponueshëm.");
   }
@@ -469,7 +470,20 @@ if (owner) {
   });
   api(endpoint + '?role=1').then(data => { byID('owner-link').hidden = !data.owner; }).catch(() => {});
 }
-refresh();
+let pinPanel, idleTimer;
+function lockOwner(){
+ clearTimeout(idleTimer);refreshVersion++;settings=null;rollback=null;
+ byID('workspace').hidden=true;byID('requests').replaceChildren();byID('global-events').replaceChildren();byID('usage').textContent='';
+ if(pinPanel){pinPanel.hidden=false;return;}
+ pinPanel=document.createElement('form');
+ const heading=document.createElement('h2'),input=document.createElement('input'),button=document.createElement('button'),status=document.createElement('p');
+ input.type='password';input.inputMode='numeric';input.pattern='[0-9]{4}';input.maxLength=4;input.required=true;input.autocomplete='off';
+ bindLanguage(heading,()=>{heading.textContent=language==='en'?'Owner PIN':'PIN i pronarit';input.setAttribute('aria-label',heading.textContent);button.textContent=language==='en'?'Unlock':'Hap panelin';});
+ button.type='submit';pinPanel.append(heading,input,button,status);byID('workspace').before(pinPanel);
+ pinPanel.onsubmit=async e=>{e.preventDefault();button.disabled=true;try{await api(endpoint+'?unlock=1',{pin:input.value});input.value='';status.textContent='';pinPanel.hidden=true;await load();resetIdle();}catch(e){status.textContent=language==='en'?'Unable to unlock. Check PIN or try later.':'Nuk u hap. Kontrollo PIN-in ose provo më vonë.';}finally{input.value='';button.disabled=false;}};
+}
+function resetIdle(){if(!owner||!pinPanel?.hidden&&byID('workspace').hidden)return;clearTimeout(idleTimer);idleTimer=setTimeout(lockOwner,900000);}
+if(owner){for(const event of ['pointerdown','keydown'])document.addEventListener(event,resetIdle);refresh().then(resetIdle);}else refresh();
 if (!owner) {
   const refreshUnread = () => {
     if (!followUpdates || document.hidden || byID('requests').contains(document.activeElement)) return;
