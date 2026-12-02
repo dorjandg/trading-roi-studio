@@ -87,29 +87,42 @@ const translations = {
 let language = 'sq';
 try { if (localStorage.getItem('glam-support-language') === 'en') language = 'en'; } catch {}
 const tr = value => language === 'en' && Object.hasOwn(translations, value) ? translations[value] : value;
-document.documentElement.lang = language;
-document.title = tr(document.title);
-const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-while (walker.nextNode()) {
-  const node = walker.currentNode;
-  const value = node.nodeValue.trim();
-  if (Object.hasOwn(translations, value)) node.nodeValue = node.nodeValue.replace(value, tr(value));
+const reverseTranslations = new Map(Object.entries(translations).map(([sq,en]) => [en,sq]));
+function localize(value) {
+  const trimmed = value.trim();
+  const source = reverseTranslations.get(trimmed) || trimmed;
+  return Object.hasOwn(translations, source) ? value.replace(trimmed, tr(source)) : value;
 }
-for (const node of document.querySelectorAll('[aria-label]')) node.setAttribute('aria-label', tr(node.getAttribute('aria-label')));
+function applyLanguage() {
+  document.documentElement.lang = language;
+  document.title = localize(document.title);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement?.closest('.request-text,.reply,textarea,script,style,#requests summary,#global-events,#quick-help ul')) continue;
+    const next = localize(node.nodeValue);
+    if (next !== node.nodeValue) node.nodeValue = next;
+  }
+  for (const node of document.querySelectorAll('[aria-label]')) node.setAttribute('aria-label', localize(node.getAttribute('aria-label')));
+}
 const picker = document.getElementById('support-language');
 picker.value = language;
+applyLanguage();
 picker.addEventListener('change', () => {
   if (!['en','sq'].includes(picker.value)) return;
-  const dirty = [...document.querySelectorAll('form input, form textarea, form select')].some(control => {
-    if (control instanceof HTMLSelectElement) {
-      const initial = [...control.options].find(option => option.defaultSelected) ?? control.options[0];
-      return control.value !== initial?.value;
-    }
-    return control.value !== control.defaultValue || control.validity.badInput;
-  });
-  if (dirty && !window.confirm(language === 'en' ? 'Switch language and discard unsaved form changes?' : 'Të ndryshohet gjuha dhe të humbasin ndryshimet e paruajtura?')) { picker.value = language; return; }
-  try { localStorage.setItem('glam-support-language', picker.value); } catch { picker.value = language; return; }
-  location.reload();
+  language = picker.value;
+  try { localStorage.setItem('glam-support-language', language); } catch {}
+  applyLanguage();
+  for (const key of Object.keys(labels)) labels[key] = localize(labels[key]);
+  formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
+  for (const meta of document.querySelectorAll('#requests .meta')) {
+    const parts = meta.textContent.split(' · ');
+    for (let i = 0; i < Math.min(2, parts.length); i++) parts[i] = localize(parts[i]);
+    meta.textContent = parts.join(' · ');
+  }
+  if (settings) byID('pause').textContent = settings.paused ? tr("Rifillo përpunimin") : tr("Ndalo përpunimin");
+  const quick = byID('quick-help');
+  if (quick.open) quick.dispatchEvent(new Event('toggle'));
 });
 const owner = new URL(location.href).searchParams.get('owner') === '1';
 const endpoint = '/staff/api/support' + (owner ? '-owner' : '');
@@ -133,7 +146,7 @@ let pending;
 let rollback;
 let followUpdates = false;
 let refreshVersion = 0;
-const formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
+let formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
 
 function element(tag, text, className) {
   const child = document.createElement(tag);
