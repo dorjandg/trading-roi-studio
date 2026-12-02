@@ -1,7 +1,7 @@
 name: GLAM support regression
 on:
   push:
-    branches: [glam-ai-support-v1, glam-support-language-v1]
+    branches: [glam-ai-support-v1, glam-support-language-v1, glam-support-live-language-mobile]
   pull_request:
     paths:
       - 'glam/**'

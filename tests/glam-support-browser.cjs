@@ -3,10 +3,13 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const root = resolve(__dirname, '../glam/staff/support');
+const root = process.env.GLAM_SUPPORT_ASSET_ROOT || resolve(__dirname, '../glam/staff/support');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP8z0AaYCJR/aiGUQ1DSAMAQC4BH2bjRnMAAAAASUVORK5CYII=','base64');
 let record;
 let ownerMode = false;
+const created = Date.UTC(2026, 6, 24, 15, 20);
+const receipt = 'Kërkesa u regjistrua. Përgjigjja dhe statusi do të shfaqen këtu.';
+const event = { kind: 'owner_revise', detail: 'Shënim i ruajtur', created };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const reply = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -14,6 +17,7 @@ const server = http.createServer(async (req, res) => {
     if (url.searchParams.has('role')) return reply({ owner: ownerMode });
     const dashboard = url.pathname.endsWith('-owner');
     if (dashboard && !ownerMode) return reply({ error: 'Kjo faqe është vetëm për pronarin.' }, 403);
+    if (dashboard && url.searchParams.has('id')) return reply({ events: [event] });
     if (req.method === 'POST') {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -24,11 +28,11 @@ const server = http.createServer(async (req, res) => {
       }
       assert.equal(data.screenshot.mime, 'image/jpeg');
       assert.equal(data.subject, '<b>Test GLAM</b>');
-      record = { id: '123', ...data, screenshot: true, state: 'answered', reply: 'Përgjigjja në shqip.', updated: Date.now() };
-      return reply({ id: '123', reply: 'Kërkesa u regjistrua.' }, 201);
+      record = { id: '123', ...data, screenshot: true, state: 'answered', reply: 'Përgjigjja në shqip.', proposal: 'Propozim i ruajtur', updated: created };
+      return reply({ id: '123', reply: receipt }, 201);
     }
     return reply({ requests: record ? [record] : [], hasMore: false, settings: { daily_micros: 0, revision: 0, paused: false },
-      usage: { calls: 0, reserved_micros: 0, estimated_micros: 0 }, events: [] });
+      usage: { calls: 0, reserved_micros: 0, estimated_micros: 0 }, events: dashboard ? [event] : [] });
   }
   if (url.pathname === '/staff/') {
     res.writeHead(200, { 'Content-Type': 'text/html' });
@@ -59,7 +63,12 @@ const server = http.createServer(async (req, res) => {
     await page.getByLabel('Përshkrimi').fill('Provë në telefon.');
     await page.getByLabel('Pamje ekrani').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: png });
     await page.getByRole('button', { name: 'Dërgo kërkesën' }).click();
-    await page.getByText('Kërkesa u regjistrua.', { exact: true }).waitFor();
+    await page.getByText(receipt, { exact: true }).waitFor();
+    await page.locator('#support-language').selectOption('en');
+    await page.getByText('Request received. The reply and status will appear here.', { exact: true }).waitFor();
+    await page.getByText(/Answered · Technical issue/).waitFor();
+    await page.getByText(/Open the product in the catalog/).waitFor();
+    await page.locator('#support-language').selectOption('sq');
     await page.getByText('<b>Test GLAM</b>', { exact: false }).click();
     await page.getByText('Përgjigjja në shqip.').waitFor();
     assert.equal(await page.locator('#requests b').count(), 0);
@@ -67,26 +76,38 @@ const server = http.createServer(async (req, res) => {
     await page.goto(base + '/staff/support/?owner=1');
     await page.getByText('Kjo faqe është vetëm për pronarin.').waitFor();
     assert.equal(await page.locator('#owner-tools').isVisible(), false);
+    await page.locator('#support-language').selectOption('en');
+    await page.getByText('This page is for the owner only.').waitFor();
+    await page.locator('#support-language').selectOption('sq');
     ownerMode = true;
     await page.goto(base + '/staff/support/?owner=1');
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.locator('#support-language').selectOption('en');
     await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
     await page.locator('#settings input').fill('1');
-    const cancelBudgetSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
-      await dialog.dismiss();
-      assert.match(dialog.message(), /discard unsaved/);
-    });
-    await Promise.all([cancelBudgetSwitch, page.locator('#support-language').selectOption('sq')]);
-    assert.equal(await page.locator('#settings input').inputValue(), '1');
-    await page.locator('#settings input').fill('0');
+    await page.locator('#requests summary').click();
+    const timeline = page.locator('#requests ol');
+    await timeline.getByText(/Revised by owner · Shënim i ruajtur/).waitFor();
+    assert.match(await page.locator('#global-events').innerText(), /Revised by owner · Shënim i ruajtur/);
+    assert.match(await page.locator('#usage').innerText(), /Today.*calls.*estimated cost/);
+    await page.getByLabel('Note or revised proposal').fill('Owner draft');
     await page.locator('#support-language').selectOption('sq');
+    assert.equal(await page.locator('#settings input').inputValue(), '1');
+    assert.equal(await page.getByLabel('Shënimi ose propozimi i rishikuar').inputValue(), 'Owner draft');
+    await timeline.getByText(/Rishikuar nga pronari · Shënim i ruajtur/).waitFor();
+    assert.match(await page.locator('#global-events').innerText(), /Rishikuar nga pronari · Shënim i ruajtur/);
+    assert.match(await page.locator('#usage').innerText(), /Sot.*thirrje.*kosto e vlerësuar/);
+    await page.getByText('Përgjigjja në shqip.').waitFor();
+    await page.locator('.reply').getByText('Propozim i ruajtur', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator('#settings input').fill('0');
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).click();
     await page.getByText('Konfigurimi u ruajt.').waitFor();
     await page.locator('#support-language').selectOption('en');
     await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
     await page.getByRole('button', { name: 'Pause processing' }).waitFor();
+    await page.getByText('Settings saved.').waitFor();
     await page.goto(base + '/staff/support/');
     await page.getByRole('button', { name: 'Submit request' }).waitFor();
     await page.getByLabel('Title', { exact: true }).waitFor();
@@ -96,20 +117,21 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#support-language').selectOption('sq');
     await page.getByRole('button', { name: 'Dërgo kërkesën' }).waitFor();
     await page.getByLabel('Tema').selectOption('upload');
-    const cancelDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
-      await dialog.dismiss();
-      assert.equal(dialog.type(), 'confirm');
-    });
-    await Promise.all([cancelDraftSwitch, page.locator('#support-language').selectOption('en')]);
-    assert.equal(await page.locator('#support-language').inputValue(), 'sq');
-    assert.equal(await page.getByLabel('Tema').inputValue(), 'upload');
     await page.getByLabel('Titulli').fill('Draft');
     await page.getByLabel('Përshkrimi').fill('Unsaved report');
     await page.getByLabel('Pamje ekrani').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: png });
-    const acceptDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(dialog => dialog.accept());
-    await Promise.all([acceptDraftSwitch, page.locator('#support-language').selectOption('en')]);
+    await page.evaluate(() => { window.languageSwitchSentinel = true; });
+    await page.locator('#support-language').selectOption('en');
     await page.getByRole('button', { name: 'Submit request' }).waitFor();
-    assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), '');
+    assert.equal(await page.evaluate(() => window.languageSwitchSentinel), true);
+    await page.getByRole('combobox', { name: 'Language' }).waitFor();
+    assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Draft');
+    assert.equal(await page.getByLabel('Description').inputValue(), 'Unsaved report');
+    assert.equal(await page.getByLabel('Topic').inputValue(), 'upload');
+    assert.equal(await page.getByLabel('Screenshot (optional)').evaluate(el => el.files[0].name), 'test.png');
+    await page.locator('#support-language').selectOption('sq');
+    assert.equal(await page.getByLabel('Titulli').inputValue(), 'Draft');
+    await page.locator('#support-language').selectOption('en');
     await page.reload();
     await page.getByRole('button', { name: 'Submit request' }).waitFor();
 
@@ -137,10 +159,31 @@ const server = http.createServer(async (req, res) => {
         const { fontFamily, fontSize } = getComputedStyle(node);
         return { fontFamily, fontSize };
       });
-      assert.deepEqual(supportHeading, catalogHeading);
+      assert.equal(supportHeading.fontFamily, catalogHeading.fontFamily);
+      if (testPage === page) assert.equal(supportHeading.fontSize, '23px');
+      else assert.deepEqual(supportHeading, catalogHeading);
       assert.equal(await testPage.locator('#new-request button[type="submit"]').evaluate(node => getComputedStyle(node).fontSize), '12px');
       assert.equal(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
-    console.log('Chromium passed screenshot submission, history, owner access, bilingual persistence, draft protection, navigation, typography and mobile layout.');
+    await desktop.goto(base + '/staff/support/?owner=1');
+    await desktop.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
+    await desktop.locator('#support-language').selectOption('en');
+    await desktop.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
+    assert.match(await desktop.locator('#global-events').innerText(), /Revised by owner/);
+    assert.equal(await desktop.locator('#title').evaluate(node => getComputedStyle(node).fontSize), '36px');
+    assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const noStorage = await browser.newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+    await noStorage.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } });
+    });
+    await noStorage.goto(base + '/staff/support/?owner=1');
+    await noStorage.getByRole('heading', { name: 'Paneli i pronarit' }).waitFor();
+    await noStorage.locator('#support-language').selectOption('en');
+    await noStorage.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
+    await noStorage.getByRole('button', { name: 'Pause processing' }).waitFor();
+    assert.equal(await noStorage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await noStorage.locator('#title').evaluate(node => getComputedStyle(node).fontSize), '23px');
+    assert.ok(await noStorage.locator('#support-language').evaluate(node => node.getBoundingClientRect().height) >= 32);
+    console.log('Chromium passed live language switching, activity, notifications, draft fields and attachments, history, authorization, persistence, blocked storage, and 320/390/1280px layouts.');
   } finally { await browser?.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
