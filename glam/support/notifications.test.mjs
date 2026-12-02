@@ -21,3 +21,13 @@ test('missing credentials and non-review requests never send',async()=>{
 test('ambiguous failure is recorded',async()=>{
  assert.equal((await sendOwnerNotification(env,ticket,async()=>{throw Error('network')})).status,'uncertain');
 });
+test('Telegram redirects are rejected without following them', async () => {
+  const origins = [];
+  const result = await sendOwnerNotification(env, ticket, async (url, options) => {
+    origins.push(new URL(url).origin);
+    assert.equal(options.redirect, 'manual');
+    return Response.redirect('https://redirect.example.test/', 307);
+  });
+  assert.deepEqual(origins, ['https://api.telegram.org']);
+  assert.equal(result.status, 'failed');
+});
