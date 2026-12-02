@@ -1,5 +1,7 @@
 name: GLAM support regression
 on:
+  push:
+    branches: [glam-ai-support-v1]
   pull_request:
     paths:
       - 'glam/**'
@@ -18,5 +20,8 @@ jobs:
           node-version: '24'
       - run: node --test tests/glam-support.mjs
       - run: node --check glam/staff/support/support.js
+      - run: node tests/glam-pos.mjs
+      - run: node tests/glam-upload-api.mjs
+      - run: node tests/glam-wallpaper.mjs
       - run: npm install --prefix "$RUNNER_TEMP/glam-browser" --no-save playwright@1.58.2
       - run: NODE_PATH="$RUNNER_TEMP/glam-browser/node_modules" node tests/glam-support-browser.cjs
