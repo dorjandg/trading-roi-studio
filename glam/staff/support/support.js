@@ -100,7 +100,13 @@ const picker = document.getElementById('support-language');
 picker.value = language;
 picker.addEventListener('change', () => {
   if (!['en','sq'].includes(picker.value)) return;
-  const dirty = [...document.querySelectorAll('input[name="subject"], textarea, input[type="file"]')].some(node => node.value);
+  const dirty = [...document.querySelectorAll('form input, form textarea, form select')].some(control => {
+    if (control instanceof HTMLSelectElement) {
+      const initial = [...control.options].find(option => option.defaultSelected) ?? control.options[0];
+      return control.value !== initial?.value;
+    }
+    return control.value !== control.defaultValue || control.validity.badInput;
+  });
   if (dirty && !window.confirm(language === 'en' ? 'Switch language and discard unsaved form changes?' : 'Të ndryshohet gjuha dhe të humbasin ndryshimet e paruajtura?')) { picker.value = language; return; }
   try { localStorage.setItem('glam-support-language', picker.value); } catch { picker.value = language; return; }
   location.reload();
@@ -207,7 +213,7 @@ function ownerActions(ticket, details) {
   const input = document.createElement('textarea');
   input.required = true;
   input.maxLength = 2500;
-  input.value = ticket.proposal ?? '';
+  input.defaultValue = ticket.proposal ?? '';
   label.append(input);
   form.append(label);
   const buttons = element('div', '', 'actions');
@@ -272,7 +278,9 @@ async function load(message = '') {
     settings = data.settings;
     rollback = data.rollback;
     byID('rollback').hidden = !rollback;
-    byID('settings').elements.budget.value = settings.daily_micros / 1_000_000;
+    const budget = byID('settings').elements.budget;
+    budget.defaultValue = settings.daily_micros / 1_000_000;
+    budget.value = budget.defaultValue;
     byID('pause').textContent = settings.paused ? tr("Rifillo përpunimin") : tr("Ndalo përpunimin");
     byID('usage').textContent = tr("Sot (UTC) · ") + data.usage.calls + tr(" thirrje · ") +
       (data.usage.reserved_micros / 1_000_000).toFixed(2) + tr(" USD të rezervuara · ") +

@@ -30,6 +30,11 @@ const server = http.createServer(async (req, res) => {
     return reply({ requests: record ? [record] : [], hasMore: false, settings: { daily_micros: 0, revision: 0, paused: false },
       usage: { calls: 0, reserved_micros: 0, estimated_micros: 0 }, events: [] });
   }
+  if (url.pathname === '/staff/') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(readFileSync(resolve(root, '../index.html')));
+    return;
+  }
   const file = new Map([['/staff/support/', ['index.html', 'text/html']],
     ['/staff/support/support.js', ['support.js', 'text/javascript']],
     ['/staff/support/support.css', ['support.css', 'text/css']],
@@ -40,8 +45,9 @@ const server = http.createServer(async (req, res) => {
 });
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const browser = await chromium.launch({ executablePath: process.env.GLAM_CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  let browser;
   try {
+    browser = await chromium.launch({ executablePath: process.env.GLAM_CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
     const base = 'http://127.0.0.1:' + server.address().port;
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 2 });
     page.setDefaultTimeout(8000);
@@ -64,6 +70,18 @@ const server = http.createServer(async (req, res) => {
     ownerMode = true;
     await page.goto(base + '/staff/support/?owner=1');
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
+    await page.locator('#support-language').selectOption('en');
+    await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
+    await page.locator('#settings input').fill('1');
+    const cancelBudgetSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
+      await dialog.dismiss();
+      assert.match(dialog.message(), /discard unsaved/);
+    });
+    await Promise.all([cancelBudgetSwitch, page.locator('#support-language').selectOption('sq')]);
+    assert.equal(await page.locator('#settings input').inputValue(), '1');
+    await page.locator('#settings input').fill('0');
+    await page.locator('#support-language').selectOption('sq');
+    await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).click();
     await page.getByText('Konfigurimi u ruajt.').waitFor();
     await page.locator('#support-language').selectOption('en');
@@ -77,6 +95,52 @@ const server = http.createServer(async (req, res) => {
     await page.getByText(/Open the product in the catalog/).waitFor();
     await page.locator('#support-language').selectOption('sq');
     await page.getByRole('button', { name: 'Dërgo kërkesën' }).waitFor();
-    console.log('Chromium mobile UI passed: screenshot, submission, history, text rendering, owner separation and pause.');
-  } finally { await browser.close(); server.close(); }
+    await page.getByLabel('Tema').selectOption('upload');
+    const cancelDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
+      await dialog.dismiss();
+      assert.equal(dialog.type(), 'confirm');
+    });
+    await Promise.all([cancelDraftSwitch, page.locator('#support-language').selectOption('en')]);
+    assert.equal(await page.locator('#support-language').inputValue(), 'sq');
+    assert.equal(await page.getByLabel('Tema').inputValue(), 'upload');
+    await page.getByLabel('Titulli').fill('Draft');
+    await page.getByLabel('Përshkrimi').fill('Unsaved report');
+    await page.getByLabel('Pamje ekrani').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: png });
+    const acceptDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(dialog => dialog.accept());
+    await Promise.all([acceptDraftSwitch, page.locator('#support-language').selectOption('en')]);
+    await page.getByRole('button', { name: 'Submit request' }).waitFor();
+    assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), '');
+    await page.reload();
+    await page.getByRole('button', { name: 'Submit request' }).waitFor();
+
+    const desktop = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    for (const [testPage, nav, fontSize] of [[page, '#mobileNav', '11px'], [desktop, '#desktopNav', '12px']]) {
+      await testPage.goto(base + '/staff/');
+      const support = testPage.locator(nav).getByRole('link', { name: 'Support' });
+      const style = await support.evaluate(link => {
+        const button = link.parentElement.querySelector('button');
+        const { backgroundColor, borderTopColor, fontSize } = getComputedStyle(link);
+        return { backgroundColor, borderTopColor, fontSize,
+          compact: link.getBoundingClientRect().height < button.getBoundingClientRect().height };
+      });
+      assert.equal(style.backgroundColor, 'rgb(59, 45, 52)');
+      assert.equal(style.borderTopColor, 'rgb(139, 105, 108)');
+      assert.equal(style.fontSize, fontSize);
+      assert.equal(style.compact, true);
+      const catalogHeading = await testPage.locator('#pageTitle').evaluate(node => {
+        const { fontFamily, fontSize } = getComputedStyle(node);
+        return { fontFamily, fontSize };
+      });
+      await support.click();
+      await testPage.locator('#support-language').waitFor();
+      const supportHeading = await testPage.locator('#title').evaluate(node => {
+        const { fontFamily, fontSize } = getComputedStyle(node);
+        return { fontFamily, fontSize };
+      });
+      assert.deepEqual(supportHeading, catalogHeading);
+      assert.equal(await testPage.locator('#new-request button[type="submit"]').evaluate(node => getComputedStyle(node).fontSize), '12px');
+      assert.equal(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    console.log('Chromium passed screenshot submission, history, owner access, bilingual persistence, draft protection, navigation, typography and mobile layout.');
+  } finally { await browser?.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
