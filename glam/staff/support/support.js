@@ -18,6 +18,8 @@ let page = 0;
 let settings;
 let pending;
 let rollback;
+let followUpdates = false;
+let refreshVersion = 0;
 const formatter = new Intl.DateTimeFormat('sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
 
 function element(tag, text, className) {
@@ -144,7 +146,10 @@ function card(ticket) {
 }
 
 async function load(message = '') {
+  const version = ++refreshVersion;
   const data = await api(endpoint + '?page=' + page);
+  if (version !== refreshVersion) return;
+  followUpdates = data.requests.some(ticket => ['queued', 'review', 'approved'].includes(ticket.state));
   const container = byID('requests');
   const opened = new Set([...container.querySelectorAll('details[open]')].map(node => node.dataset.id));
   container.replaceChildren(...data.requests.map(ticket => {
@@ -261,3 +266,11 @@ if (owner) {
   api(endpoint + '?role=1').then(data => { byID('owner-link').hidden = !data.owner; }).catch(() => {});
 }
 refresh();
+if (!owner) {
+  const refreshUnread = () => {
+    if (!followUpdates || document.hidden || byID('requests').contains(document.activeElement)) return;
+    load(notice.textContent).catch(() => {});
+  };
+  setInterval(refreshUnread, 20_000);
+  document.addEventListener('visibilitychange', refreshUnread);
+}
