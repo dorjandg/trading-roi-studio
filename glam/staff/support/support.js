@@ -100,6 +100,8 @@ const picker = document.getElementById('support-language');
 picker.value = language;
 picker.addEventListener('change', () => {
   if (!['en','sq'].includes(picker.value)) return;
+  const dirty = [...document.querySelectorAll('input[name="subject"], textarea, input[type="file"]')].some(node => node.value);
+  if (dirty && !window.confirm(language === 'en' ? 'Switch language and discard unsaved form changes?' : 'Të ndryshohet gjuha dhe të humbasin ndryshimet e paruajtura?')) { picker.value = language; return; }
   try { localStorage.setItem('glam-support-language', picker.value); } catch { picker.value = language; return; }
   location.reload();
 });
@@ -363,7 +365,13 @@ if (owner) {
     const target = quick.querySelector('ul');
     try {
       const entries = await api('/staff/support/quick-help.json');
-      target.replaceChildren(...Object.values(entries).map(value => element('li', value)));
+      target.replaceChildren(...Object.entries(entries).map(([key, value]) => element('li', language === 'en' ? ({
+      upload: 'Open the product in the catalog, select photos and save. If upload fails, keep the page open and submit a request with the approximate time and a screenshot.',
+      publication: 'Open the product, check its details and photos, then use Publish to display it on the public website.',
+      pos: 'Check sizes and POS Plus codes before saving. Report missing codes with the product name and size.',
+      collection: 'Open Collections, select a collection, upload the Collection wallpaper and press Save & Publish.',
+      help: 'Reopen the support page and try opening Quick help again.'
+    }[key] || value) : value)));
     } catch {
       target.replaceChildren(element('li', tr("Udhëzimet nuk u ngarkuan. Mund ta raportosh si problem teknik.")));
     }
