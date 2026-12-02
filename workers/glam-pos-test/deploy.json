@@ -1,0 +1,13 @@
+{
+  "worker": "glam-pos-test",
+  "main_module": "worker.mjs",
+  "modules": ["worker.mjs", "access.mjs", "inventory.mjs", "dashboard.mjs"],
+  "compatibility_date": "2026-11-20",
+  "domain": "pos-test.glam-lingerie.com",
+  "workers_dev": false,
+  "preview_urls": false,
+  "bindings": [
+    { "type": "d1", "name": "TEST_DB", "database_id": "07018e61-a689-4454-86fa-85bc1a7e9b7e" }
+  ],
+  "required_access_variables": ["ACCESS_AUD", "OWNER_EMAIL"]
+}
