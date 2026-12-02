@@ -1,7 +1,8 @@
 // Defense in depth: independently verify Cloudflare Access JWT, audience and staff email.
 const issuer='https://floral-river-0fbd.cloudflareaccess.com';
 const audience='004a4fe7bf430d588b117469d3d8dfa225cf2105c7b2e49828c4250a89d25492';
-const allowed=new Set(['dorjan.gjoni.dg@gmail.com','glamlingerie1@gmail.com']);
+const ownerEmail='dorjan.gjoni.dg@gmail.com';
+const allowed=new Set([ownerEmail,'glamlingerie1@gmail.com']);
 const reject=(code,message)=>new Response(JSON.stringify({error:message}),{status:code,headers:{'content-type':'application/json','cache-control':'no-store'}});
 function decode(s){const raw=atob(s.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 async function verifyStaff({request,next}){
@@ -31,6 +32,7 @@ async function verifyStaff({request,next}){
 
 // Staff dashboard and API share the existing /staff/* Access application.
 // The legacy /api/staff/* routes remain protected by their original audience.
+import {support} from '../../_shared/glam-support.js';
 import {activity,auditStaff} from '../../_shared/glam-audit.js';
 import {onRequestGet as catalog} from '../../api/staff/catalog.js';
 import {onRequestPut as product,onRequestDelete as photoDelete} from '../../api/staff/product.js';
@@ -42,8 +44,9 @@ const handlers=new Map([['GET catalog',catalog],['PUT product',product],['DELETE
 export async function onRequest(context){
  const {request}=context;
  return verifyStaff({request,next:(actor)=>{
-  const action=new URL(request.url).pathname.match(/^\/staff\/api\/(catalog|product|upload|publication|delete|directory|activity)\/?$/)?.[1];
+  const action=new URL(request.url).pathname.match(/^\/staff\/api\/(catalog|product|upload|publication|delete|directory|activity|support|support-owner)\/?$/)?.[1];
   if(!action)return reject(404,'Unknown staff operation');
+  if(action==='support'||action==='support-owner')return support(context,actor,actor===ownerEmail,action==='support-owner');
   if(action==='activity')return activity(context,actor);
   const handler=handlers.get(request.method+' '+action);
   return handler?auditStaff(context,actor,action==='product'&&request.method==='DELETE'?'photo_delete':action,()=>handler(context)):reject(405,'Method not allowed');

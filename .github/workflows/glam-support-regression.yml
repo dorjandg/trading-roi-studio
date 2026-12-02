@@ -1,0 +1,27 @@
+name: GLAM support regression
+on:
+  push:
+    branches: [glam-ai-support-v1]
+  pull_request:
+    paths:
+      - 'glam/**'
+      - 'functions/**'
+      - 'tests/glam-support*'
+      - '.github/workflows/glam-support-regression.yml'
+permissions:
+  contents: read
+jobs:
+  support:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/glam-support.mjs
+      - run: node --check glam/staff/support/support.js
+      - run: node tests/glam-pos.mjs
+      - run: node tests/glam-upload-api.mjs
+      - run: node tests/glam-wallpaper.mjs
+      - run: npm install --prefix "$RUNNER_TEMP/glam-browser" --no-save playwright@1.58.2
+      - run: NODE_PATH="$RUNNER_TEMP/glam-browser/node_modules" node tests/glam-support-browser.cjs
