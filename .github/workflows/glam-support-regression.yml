@@ -1,7 +1,7 @@
 name: GLAM support regression
 on:
   push:
-    branches: [glam-ai-support-v1, glam-support-language-v1, glam-support-live-language-mobile, glam-owner-notifications-v1]
+    branches: [glam-ai-support-v1, glam-support-language-v1, glam-support-live-language-mobile, glam-owner-notifications-v1, glam-owner-pin-v1]
   pull_request:
     paths:
       - 'glam/**'
@@ -20,6 +20,7 @@ jobs:
           node-version: '24'
       - run: node --test glam/support/notifications.test.mjs
       - run: node --test tests/glam-support.mjs
+      - run: node --check functions/_shared/glam-owner-pin.js
       - run: node --check glam/staff/support/support.js
       - run: node tests/glam-pos.mjs
       - run: node tests/glam-upload-api.mjs

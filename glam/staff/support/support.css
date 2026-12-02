@@ -22,7 +22,10 @@ button:disabled{opacity:.55;cursor:default}
 .primary{color:#241c1f;background:var(--accent);border-color:var(--accent);font-weight:bold}
 .hint,#notice,.meta{color:var(--muted);font-size:12px}
 #support-language{width:auto;max-width:5rem}
-#notice:empty{display:none}
+#notice:empty,#owner-pin-status:empty{display:none}
+#owner-pin{max-width:22rem}
+#owner-pin label{margin-top:0}
+#owner-pin-value{width:7rem;margin:0}
 details{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 summary{overflow-wrap:anywhere}
 summary .meta{display:block;padding-left:15px}
