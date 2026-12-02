@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const staff=fs.readFileSync('glam/staff/index.html','utf8');
+const pub=fs.readFileSync('glam/collections/index.html','utf8');
+for(const html of [staff,pub]) for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type=["'](?:module|application\/ld\+json|application\/json)/i.test(m[1]))new vm.Script(m[2]);}
+const start=pub.indexOf('function validCollectionCover('),end=pub.indexOf('function drawCollections(',start);
+const ctx=vm.createContext({});vm.runInContext(pub.slice(start,end),ctx);
+const url='/api/product-image/12345678-abcd-1234-abcd-123456789abc.webp';
+assert.equal(ctx.coverFor({image_url:url},[{image_url:'https://example.com/fallback.jpg'}]),url);
+assert.equal(ctx.coverFor({image_url:''},[{image_url:url}]),url);
+assert.equal(ctx.coverFor({image_url:'javascript:alert(1)'},[]),'');
+assert.equal(ctx.validCollectionCover('/images/catalog/legacy.jpg'),true);
+assert.equal(ctx.validCollectionCover('/api/product-image/not-valid.jpg'),false);
+assert.match(staff,/name="image_url"><input type="file" id="categoryPhoto"/);
+assert.match(staff,/removeCategoryWallpaper/);
+assert.match(staff,/record\.image_url=result\.url/);
+assert.match(staff,/f\.elements\.image_url\.value=''/);
+assert.match(pub,/wallpaper\.removeAttribute\('src'\)/);
+assert.match(pub,/wallpaper\.src=c\.image_url/);
+console.log('Collection wallpaper regression checks passed');
