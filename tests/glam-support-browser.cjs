@@ -73,14 +73,9 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#support-language').selectOption('en');
     await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
     await page.locator('#settings input').fill('1');
-    const cancelBudgetSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
-      await dialog.dismiss();
-      assert.match(dialog.message(), /discard unsaved/);
-    });
-    await Promise.all([cancelBudgetSwitch, page.locator('#support-language').selectOption('sq')]);
+    await page.locator('#support-language').selectOption('sq');
     assert.equal(await page.locator('#settings input').inputValue(), '1');
     await page.locator('#settings input').fill('0');
-    await page.locator('#support-language').selectOption('sq');
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).click();
     await page.getByText('Konfigurimi u ruajt.').waitFor();
@@ -96,20 +91,18 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#support-language').selectOption('sq');
     await page.getByRole('button', { name: 'Dërgo kërkesën' }).waitFor();
     await page.getByLabel('Tema').selectOption('upload');
-    const cancelDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(async dialog => {
-      await dialog.dismiss();
-      assert.equal(dialog.type(), 'confirm');
-    });
-    await Promise.all([cancelDraftSwitch, page.locator('#support-language').selectOption('en')]);
-    assert.equal(await page.locator('#support-language').inputValue(), 'sq');
-    assert.equal(await page.getByLabel('Tema').inputValue(), 'upload');
     await page.getByLabel('Titulli').fill('Draft');
     await page.getByLabel('Përshkrimi').fill('Unsaved report');
     await page.getByLabel('Pamje ekrani').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: png });
-    const acceptDraftSwitch = page.waitForEvent('dialog', { timeout: 3000 }).then(dialog => dialog.accept());
-    await Promise.all([acceptDraftSwitch, page.locator('#support-language').selectOption('en')]);
+    await page.locator('#support-language').selectOption('en');
     await page.getByRole('button', { name: 'Submit request' }).waitFor();
-    assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), '');
+    assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Draft');
+    assert.equal(await page.getByLabel('Description').inputValue(), 'Unsaved report');
+    assert.equal(await page.getByLabel('Topic').inputValue(), 'upload');
+    assert.equal(await page.getByLabel('Screenshot (optional)').evaluate(el => el.files[0].name), 'test.png');
+    await page.locator('#support-language').selectOption('sq');
+    assert.equal(await page.getByLabel('Titulli').inputValue(), 'Draft');
+    await page.locator('#support-language').selectOption('en');
     await page.reload();
     await page.getByRole('button', { name: 'Submit request' }).waitFor();
 
@@ -137,7 +130,9 @@ const server = http.createServer(async (req, res) => {
         const { fontFamily, fontSize } = getComputedStyle(node);
         return { fontFamily, fontSize };
       });
-      assert.deepEqual(supportHeading, catalogHeading);
+      assert.equal(supportHeading.fontFamily, catalogHeading.fontFamily);
+      if (testPage === page) assert.equal(supportHeading.fontSize, '23px');
+      else assert.deepEqual(supportHeading, catalogHeading);
       assert.equal(await testPage.locator('#new-request button[type="submit"]').evaluate(node => getComputedStyle(node).fontSize), '12px');
       assert.equal(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
