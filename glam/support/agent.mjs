@@ -1,3 +1,4 @@
+import { notifyPendingOwners } from './notification-queue.mjs';
 import { help } from './knowledge.mjs';
 import { detectRepair, processRelease, processRollback } from './release.mjs';
 
@@ -143,6 +144,7 @@ export default {
     for (let i = 0; i < 5 && await processSupport(env); i++) {
       // Bound work per invocation and leave remaining tickets in D1.
     }
+    await notifyPendingOwners(env);
     await processRollback(env);
     await processRelease(env);
   }
