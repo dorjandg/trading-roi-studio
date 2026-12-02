@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- 4DS UI CONTRACT: /UI_MODEL_REGISTRY.md · /AGENTS.md · /AI_PROJECT_GUIDE.md -->
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#282127">
+<title>Mbështetja · GLAM Staff</title>
+<link rel="stylesheet" href="/staff/support/support.css">
+<script type="module" src="/staff/support/support.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <a class="brand" href="/staff/" aria-label="GLAM, katalogu i stafit">glam.</a>
+    <nav aria-label="Portali i stafit">
+      <a href="/staff/">Katalogu</a>
+      <a id="owner-link" href="/staff/support/?owner=1" hidden>Paneli i pronarit</a>
+      <a id="staff-link" href="/staff/support/" hidden>Kërkesat e mia</a>
+    </nav>
+  </header>
+  <h1 id="title">Mbështetja e stafit</h1>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <div class="layout" id="workspace" hidden>
+    <form id="new-request" class="panel" hidden>
+      <h2>Kërkesë e re</h2>
+      <label>Lloji
+        <select name="kind">
+          <option value="issue">Problem teknik</option>
+          <option value="feature">Funksion i ri</option>
+          <option value="suggestion">Sugjerim</option>
+          <option value="question">Pyetje pune</option>
+        </select>
+      </label>
+      <label>Tema
+        <select name="topic">
+          <option value="other">Tjetër</option>
+          <option value="help">Udhëzimet e shpejta</option>
+          <option value="upload">Ngarkimi i fotove</option>
+          <option value="publication">Publikimi i produkteve</option>
+          <option value="pos">POS Plus</option>
+          <option value="collection">Koleksionet dhe sfondi</option>
+        </select>
+      </label>
+      <label>Titulli <input name="subject" required maxlength="120"></label>
+      <label>Përshkrimi <textarea name="message" required maxlength="4000" rows="4"></textarea></label>
+      <label>Pamje ekrani (opsionale) <input name="screenshot" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <p class="hint">Fshih të dhënat personale dhe fjalëkalimet para dërgimit.</p>
+      <button type="submit" class="primary">Dërgo kërkesën</button>
+      <details id="quick-help"><summary>Udhëzimet e shpejta</summary><ul></ul></details>
+    </form>
+    <section id="owner-tools" class="panel" hidden>
+      <h2>Kontrollet e pronarit</h2>
+      <form id="settings">
+        <label>Kufiri ditor i rezervuar (USD) <input name="budget" type="number" min="0" max="100" step="0.000001" required></label>
+        <p class="hint">Kufiri 0 USD çaktivizon thirrjet me pagesë. Aktivizimi kërkon gjithashtu konfigurimin e ofruesit në Cloudflare.</p>
+        <div class="actions"><button type="submit">Ruaj kufirin</button><button id="pause" type="button"></button></div>
+      </form>
+      <p id="usage"></p>
+      <details open><summary>Veprimet dhe gabimet</summary><ol id="global-events"></ol></details>
+      <details><summary>Rikthimi i versionit</summary><p><button id="rollback" type="button" hidden>Ndalo dhe rikthe versionin e mëparshëm</button></p><p><a href="https://dash.cloudflare.com/e21cd8776c9beef277b3eb6f27ce5c58/pages/view/glam-lingerie">Hap versionet në Cloudflare</a></p></details>
+    </section>
+    <section class="panel">
+      <div class="actions heading"><h2 id="history-title">Kërkesat e mia</h2><button id="refresh" type="button">Rifresko</button></div>
+      <div id="requests"></div>
+      <div class="actions" id="pagination" hidden><button id="previous" type="button">Më parë</button><button id="next" type="button">Më pas</button></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
