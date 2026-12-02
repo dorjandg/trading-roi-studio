@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { onRequest } from '../functions/staff/api/[action].js';
 import agent, { processSupport } from '../glam/support/agent.mjs';
+import { notifyPendingOwners } from '../glam/support/notification-queue.mjs';
 import { processRelease, processRollback, validHelp } from '../glam/support/release.mjs';
 import { test, before, after } from 'node:test';
 
@@ -97,6 +98,53 @@ function caller(env) {
     }) });
   };
 }
+
+test('owner notifications claim each review revision once across overlapping scans and uncertain sends', async () => {
+  const db = sqliteD1();
+  const env = {
+    GLAM_SUPPORT_DB: db, GLAM_TELEGRAM_BOT_TOKEN: 'fixture', GLAM_TELEGRAM_CHAT_ID: '123'
+  };
+  const call = caller(env);
+  const { id } = await (await call('support', staff, requestData({ kind: 'issue' }))).json();
+  const fetchBeforeTest = globalThis.fetch;
+  const sends = [];
+  globalThis.fetch = async (url, options) => {
+    sends.push({ url, body: JSON.parse(options.body) });
+    if (sends.length === 2) throw new Error('delivery outcome unknown');
+    return Response.json({ ok: true });
+  };
+  try {
+    await notifyPendingOwners(env);
+    assert.equal(sends.length, 0);
+    await processSupport(env);
+    await Promise.all(Array.from({ length: 4 }, () => notifyPendingOwners(env)));
+    await notifyPendingOwners(env);
+    assert.equal(sends.length, 1);
+    assert.throws(() => db.sqlite.prepare(`INSERT INTO support_owner_notifications
+      SELECT * FROM support_owner_notifications WHERE request_id=?`).run(id), /UNIQUE constraint failed/);
+
+    db.sqlite.prepare('UPDATE support_requests SET revision=revision+1 WHERE id=?').run(id);
+    await Promise.all([notifyPendingOwners(env), notifyPendingOwners(env)]);
+    await notifyPendingOwners(env);
+    assert.equal(sends.length, 2);
+    for (const { url, body } of sends) {
+      assert.equal(url, 'https://api.telegram.org/botfixture/sendMessage');
+      assert.ok(body.text.endsWith(id));
+    }
+    assert.deepEqual(
+      db.sqlite.prepare('SELECT revision,status FROM support_owner_notifications ORDER BY revision').all()
+        .map(({ revision, status }) => [revision, status]),
+      [[1, 'sent'], [2, 'uncertain']]
+    );
+
+    db.sqlite.prepare("UPDATE support_requests SET revision=revision+1,state='resolved' WHERE id=?").run(id);
+    await notifyPendingOwners(env);
+    assert.equal(sends.length, 2);
+  } finally {
+    globalThis.fetch = fetchBeforeTest;
+    db.sqlite.close();
+  }
+});
 
 test('verified Access JWT, staff/owner separation, cross-origin writes and signature checks', async () => {
   const call = caller({ GLAM_SUPPORT_DB: sqliteD1() });
