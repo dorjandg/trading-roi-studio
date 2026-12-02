@@ -66,6 +66,17 @@ const server = http.createServer(async (req, res) => {
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).click();
     await page.getByText('Konfigurimi u ruajt.').waitFor();
+    await page.locator('#support-language').selectOption('en');
+    await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
+    await page.getByRole('button', { name: 'Pause processing' }).waitFor();
+    await page.goto(base + '/staff/support/');
+    await page.getByRole('button', { name: 'Submit request' }).waitFor();
+    await page.getByLabel('Title', { exact: true }).waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    await page.locator('#quick-help summary').click();
+    await page.getByText(/Open the product in the catalog/).waitFor();
+    await page.locator('#support-language').selectOption('sq');
+    await page.getByRole('button', { name: 'Dërgo kërkesën' }).waitFor();
     console.log('Chromium mobile UI passed: screenshot, submission, history, text rendering, owner separation and pause.');
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
