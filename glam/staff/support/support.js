@@ -80,65 +80,94 @@ const translations = {
   "Rikthimi i versionit": "Release rollback",
   "Ndalo dhe rikthe versionin e mëparshëm": "Pause and restore previous release",
   "Hap versionet në Cloudflare": "Open Cloudflare deployments",
+  "Gjuha": "Language",
+  "Kërkohet hyrja me llogarinë e stafit.": "Staff authentication required",
+  "Hyrja e stafit nuk është e vlefshme.": "Invalid staff authentication",
+  "Qasja e stafit u refuzua.": "Staff access denied",
+  "Verifikimi i hyrjes nuk është i disponueshëm.": "Authentication verification unavailable",
+  "Çelësi i verifikimit nuk njihet.": "Unknown authentication key",
+  "Nënshkrimi i verifikimit nuk është i vlefshëm.": "Invalid authentication signature",
+  "Ndryshimet nga një faqe tjetër nuk lejohen.": "Cross-origin changes are not permitted",
+  "Hyrja e stafit nuk mund të verifikohej.": "Could not verify staff authentication",
+  "Kërkesa u regjistrua. Përgjigjja dhe statusi do të shfaqen këtu.": "Request received. The reply and status will appear here.",
+  "Kërkesa është e pavlefshme ose shumë e madhe.": "The request is invalid or too large.",
+  "Plotëso titullin dhe përshkrimin.": "Enter a title and description.",
+  "Pamja e ekranit duhet të jetë PNG ose JPEG, deri në 1 MB.": "The screenshot must be a PNG or JPEG up to 1 MB.",
+  "Kufiri i kërkesave ditore u arrit.": "Daily request limit reached.",
+  "Forma ndryshoi. Rifillo dërgimin.": "The form changed. Start the submission again.",
+  "Kërkesë e pavlefshme.": "Invalid request.",
+  "Pamja nuk u gjet.": "Screenshot not found.",
+  "Kërkesa nuk u gjet.": "Request not found.",
+  "Kufiri ditor është i pavlefshëm.": "Invalid daily limit.",
+  "Rifresko faqen dhe provo përsëri.": "Refresh the page and try again.",
+  "Versioni ndryshoi. Rifresko faqen.": "The release changed. Refresh the page.",
+  "Shkruaj një shënim për vendimin.": "Enter a note for the decision.",
+  "Kërkesa ndryshoi. Rifresko faqen.": "The request changed. Refresh the page.",
+  "Kjo faqe është vetëm për pronarin.": "This page is for the owner only.",
+  "Mbështetja nuk është ende në dispozicion.": "Support is not yet available.",
+  "Metoda nuk lejohet.": "Method not allowed.",
   "Rifresko": "Refresh",
   "Më parë": "Previous",
   "Më pas": "Next"
 };
+const apiMessageSources = new Map(Object.entries(translations).map(([source, english]) => [english, source]));
 let language = 'sq';
 try { if (localStorage.getItem('glam-support-language') === 'en') language = 'en'; } catch {}
 const tr = value => language === 'en' && Object.hasOwn(translations, value) ? translations[value] : value;
-const reverseTranslations = new Map(Object.entries(translations).map(([sq,en]) => [en,sq]));
-function localize(value) {
-  const trimmed = value.trim();
-  const source = reverseTranslations.get(trimmed) || trimmed;
-  return Object.hasOwn(translations, source) ? value.replace(trimmed, tr(source)) : value;
+// Bind only interface text to its source. Ticket content and form controls stay in place.
+const localizedNodes = new Map();
+function bindLanguage(node, render) {
+  localizedNodes.set(node, render);
+  render();
 }
-function applyLanguage() {
-  document.documentElement.lang = language;
-  document.title = localize(document.title);
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.parentElement?.closest('.request-text,.reply,textarea,script,style,#requests summary,#global-events,#quick-help ul')) continue;
-    const next = localize(node.nodeValue);
-    if (next !== node.nodeValue) node.nodeValue = next;
-  }
-  for (const node of document.querySelectorAll('[aria-label]')) node.setAttribute('aria-label', localize(node.getAttribute('aria-label')));
+function localText(node, source) {
+  bindLanguage(node, () => { node.textContent = tr(source); });
 }
+const pageTitle = document.title;
 const picker = document.getElementById('support-language');
 picker.value = language;
-applyLanguage();
+document.documentElement.lang = language;
+document.title = tr(pageTitle);
+const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (walker.nextNode()) {
+  const node = walker.currentNode;
+  const source = node.nodeValue;
+  const label = source.trim();
+  if (Object.hasOwn(translations, label)) {
+    bindLanguage(node, () => { node.nodeValue = source.replace(label, tr(label)); });
+  }
+}
+for (const node of document.querySelectorAll('[aria-label]')) {
+  const source = node.getAttribute('aria-label');
+  bindLanguage(node, () => node.setAttribute('aria-label', tr(source)));
+}
 picker.addEventListener('change', () => {
-  if (!['en','sq'].includes(picker.value)) return;
+  if (!['en', 'sq'].includes(picker.value)) return;
   language = picker.value;
   try { localStorage.setItem('glam-support-language', language); } catch {}
-  applyLanguage();
-  for (const key of Object.keys(labels)) labels[key] = localize(labels[key]);
-  formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
-  for (const meta of document.querySelectorAll('#requests .meta')) {
-    const parts = meta.textContent.split(' · ');
-    for (let i = 0; i < Math.min(2, parts.length); i++) parts[i] = localize(parts[i]);
-    meta.textContent = parts.join(' · ');
+  document.documentElement.lang = language;
+  document.title = tr(pageTitle);
+  formatter = dateFormatter();
+  for (const [node, render] of localizedNodes) {
+    if (node.isConnected) render();
+    else localizedNodes.delete(node);
   }
-  if (settings) byID('pause').textContent = settings.paused ? tr("Rifillo përpunimin") : tr("Ndalo përpunimin");
-  const quick = byID('quick-help');
-  if (quick.open) quick.dispatchEvent(new Event('toggle'));
 });
 const owner = new URL(location.href).searchParams.get('owner') === '1';
 const endpoint = '/staff/api/support' + (owner ? '-owner' : '');
 const byID = id => document.getElementById(id);
 const notice = byID('notice');
 const labels = {
-  queued: tr("Në pritje"), review: tr("Në shqyrtim"), answered: tr("Me përgjigje"), approved: tr("Miratuar"),
-  rejected: tr("Refuzuar"), resolved: tr("Zgjidhur"),
-  issue: tr("Problem teknik"), feature: tr("Funksion i ri"), suggestion: tr("Sugjerim"), question: tr("Pyetje pune"),
-  received: tr("Kërkesa u regjistrua"), ai_proposal: tr("Propozim i AI"), automatic_triage: tr("Shqyrtim automatik"),
-  release_pr: tr("Dega dhe kërkesa e bashkimit"), release_tests: tr("Kontrollet e GitHub"),
-  release_error: tr("Publikimi kërkon shqyrtim"), deployed: tr("Versioni i verifikuar"),
-  rollback_queued: tr("Rikthimi u kërkua"), rolled_back: tr("Versioni u rikthye"),
-  processor_error: tr("Gabim përpunimi"), settings: tr("Konfigurimi u ndryshua"),
-  owner_approve: tr("Miratuar nga pronari"), owner_reject: tr("Refuzuar nga pronari"),
-  owner_revise: tr("Rishikuar nga pronari"), owner_resolve: tr("Zgjidhur nga pronari")
+  queued: "Në pritje", review: "Në shqyrtim", answered: "Me përgjigje", approved: "Miratuar",
+  rejected: "Refuzuar", resolved: "Zgjidhur",
+  issue: "Problem teknik", feature: "Funksion i ri", suggestion: "Sugjerim", question: "Pyetje pune",
+  received: "Kërkesa u regjistrua", ai_proposal: "Propozim i AI", automatic_triage: "Shqyrtim automatik",
+  release_pr: "Dega dhe kërkesa e bashkimit", release_tests: "Kontrollet e GitHub",
+  release_error: "Publikimi kërkon shqyrtim", deployed: "Versioni i verifikuar",
+  rollback_queued: "Rikthimi u kërkua", rolled_back: "Versioni u rikthye",
+  processor_error: "Gabim përpunimi", settings: "Konfigurimi u ndryshua",
+  owner_approve: "Miratuar nga pronari", owner_reject: "Refuzuar nga pronari",
+  owner_revise: "Rishikuar nga pronari", owner_resolve: "Zgjidhur nga pronari"
 };
 let page = 0;
 let settings;
@@ -146,13 +175,25 @@ let pending;
 let rollback;
 let followUpdates = false;
 let refreshVersion = 0;
-let formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
+const dateFormatter = () => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
+let formatter = dateFormatter();
+let noticeSource = '';
+function showNotice(source) {
+  noticeSource = source;
+  localText(notice, source);
+}
 
 function element(tag, text, className) {
   const child = document.createElement(tag);
   child.textContent = text;
   if (className) child.className = className;
   return child;
+}
+
+function localizedElement(tag, source, className) {
+  const node = element(tag, '', className);
+  localText(node, source);
+  return node;
 }
 
 async function api(url, body) {
@@ -162,23 +203,25 @@ async function api(url, body) {
   });
   const response = await fetch(url, options);
   if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw Error(tr("Hyr përsëri me llogarinë e stafit."));
+    throw Error("Hyr përsëri me llogarinë e stafit.");
   }
   const result = await response.json();
-  if (!response.ok) throw Error(result.error || tr("Shërbimi është përkohësisht i padisponueshëm."));
+  if (!response.ok) {
+    throw Error(apiMessageSources.get(result.error) ?? result.error ?? "Shërbimi është përkohësisht i padisponueshëm.");
+  }
   return result;
 }
 
 function errorMessage(error) {
-  return error instanceof TypeError ? tr("Kontrollo lidhjen ose hyr përsëri te portali i stafit.") : error.message;
+  return error instanceof TypeError ? "Kontrollo lidhjen ose hyr përsëri te portali i stafit." : error.message;
 }
 
 async function encode(file) {
   if (!file?.size) return null;
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) {
-    throw Error(tr("Zgjidh një imazh PNG, JPEG ose WebP deri në 20 MB."));
+    throw Error("Zgjidh një imazh PNG, JPEG ose WebP deri në 20 MB.");
   }
-  const image = await createImageBitmap(file).catch(() => { throw Error(tr("Pamja e ekranit nuk mund të lexohet.")); });
+  const image = await createImageBitmap(file).catch(() => { throw Error("Pamja e ekranit nuk mund të lexohet."); });
   try {
     const canvas = document.createElement('canvas');
     const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
@@ -194,35 +237,42 @@ async function encode(file) {
         return { mime: 'image/jpeg', encoded: url.slice(url.indexOf(',') + 1) };
       }
     }
-    throw Error(tr("Pamja e ekranit është shumë e madhe."));
+    throw Error("Pamja e ekranit është shumë e madhe.");
   } finally {
     image.close();
   }
 }
 
 function events(list, target) {
-  target.replaceChildren(...list.map(event => element('li',
-    formatter.format(event.created) + ' · ' + (labels[event.kind] || event.kind) + (event.detail ? ' · ' + event.detail : ''))));
-  if (!list.length) target.append(element('li', tr("Ende nuk ka veprime.")));
+  target.replaceChildren(...list.map(event => {
+    const item = element('li', '');
+    bindLanguage(item, () => {
+      item.textContent = formatter.format(event.created) + ' · ' + tr(labels[event.kind] || event.kind) +
+        (event.detail ? ' · ' + event.detail : '');
+    });
+    return item;
+  }));
+  if (!list.length) target.append(localizedElement('li', "Ende nuk ka veprime."));
 }
 
 function ownerActions(ticket, details) {
   const timeline = document.createElement('ol');
-  timeline.append(element('li', tr("Duke ngarkuar…")));
-  details.append(element('h3', tr("Veprimet")), timeline);
+  timeline.append(localizedElement('li', "Duke ngarkuar…"));
+  details.append(localizedElement('h3', "Veprimet"), timeline);
   details.addEventListener('toggle', async () => {
     if (!details.open) return;
     try {
       const info = await api(endpoint + '?id=' + ticket.id);
       events(info.events, timeline);
     } catch (error) {
-      timeline.replaceChildren(element('li', errorMessage(error)));
+      timeline.replaceChildren(localizedElement('li', errorMessage(error)));
     }
   });
   if (ticket.proposal) details.append(element('p', ticket.proposal, 'reply'));
   if (!['review', 'approved', 'answered'].includes(ticket.state)) return;
   const form = document.createElement('form');
-  const label = element('label', tr("Shënimi ose propozimi i rishikuar"));
+  const label = document.createElement('label');
+  label.append(localizedElement('span', "Shënimi ose propozimi i rishikuar"));
   const input = document.createElement('textarea');
   input.required = true;
   input.maxLength = 2500;
@@ -230,8 +280,8 @@ function ownerActions(ticket, details) {
   label.append(input);
   form.append(label);
   const buttons = element('div', '', 'actions');
-  for (const [value, text] of Object.entries({ approve: tr("Mirato propozimin"), reject: tr("Refuzo"), revise: tr("Ndrysho propozimin"), resolve: tr("Mbylle me përgjigje") })) {
-    const button = element('button', text);
+  for (const [value, text] of Object.entries({ approve: "Mirato propozimin", reject: "Refuzo", revise: "Ndrysho propozimin", resolve: "Mbylle me përgjigje" })) {
+    const button = localizedElement('button', text);
     button.value = value;
     button.type = 'submit';
     buttons.append(button);
@@ -243,9 +293,9 @@ function ownerActions(ticket, details) {
     controls.forEach(button => { button.disabled = true; });
     try {
       await api(endpoint, { action: event.submitter.value, id: ticket.id, revision: ticket.revision, text: input.value });
-      await load(tr("Vendimi u ruajt."));
+      await load("Vendimi u ruajt.");
     } catch (error) {
-      notice.textContent = errorMessage(error);
+      showNotice(errorMessage(error));
     } finally {
       controls.forEach(button => { button.disabled = false; });
     }
@@ -257,11 +307,15 @@ function card(ticket) {
   const details = document.createElement('details');
   details.dataset.id = ticket.id;
   const summary = element('summary', ticket.subject);
-  summary.append(element('span', [labels[ticket.state], labels[ticket.kind], formatter.format(ticket.updated),
-    ticket.actor].filter(Boolean).join(' · '), 'meta'));
+  const meta = element('span', '', 'meta');
+  bindLanguage(meta, () => {
+    meta.textContent = [tr(labels[ticket.state]), tr(labels[ticket.kind]), formatter.format(ticket.updated),
+      ticket.actor].filter(Boolean).join(' · ');
+  });
+  summary.append(meta);
   details.append(summary, element('p', ticket.message, 'request-text'), element('p', ticket.reply ?? '', 'reply'));
   if (ticket.screenshot) {
-    const link = element('a', tr("Hap pamjen e ekranit"));
+    const link = localizedElement('a', "Hap pamjen e ekranit");
     link.href = endpoint + '?id=' + ticket.id + '&screenshot=1';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -283,7 +337,7 @@ async function load(message = '') {
     view.open = opened.has(ticket.id);
     return view;
   }));
-  if (!data.requests.length) container.append(element('p', tr("Ende nuk ka kërkesa."), 'hint'));
+  if (!data.requests.length) container.append(localizedElement('p', "Ende nuk ka kërkesa.", 'hint'));
   byID('pagination').hidden = page === 0 && !data.hasMore;
   byID('previous').disabled = page === 0;
   byID('next').disabled = !data.hasMore;
@@ -294,14 +348,20 @@ async function load(message = '') {
     const budget = byID('settings').elements.budget;
     budget.defaultValue = settings.daily_micros / 1_000_000;
     budget.value = budget.defaultValue;
-    byID('pause').textContent = settings.paused ? tr("Rifillo përpunimin") : tr("Ndalo përpunimin");
-    byID('usage').textContent = tr("Sot (UTC) · ") + data.usage.calls + tr(" thirrje · ") +
-      (data.usage.reserved_micros / 1_000_000).toFixed(2) + tr(" USD të rezervuara · ") +
-      (data.usage.estimated_micros / 1_000_000).toFixed(4) + tr(" USD kosto e vlerësuar");
+    localText(byID('pause'), settings.paused ? "Rifillo përpunimin" : "Ndalo përpunimin");
+    const usage = byID('usage');
+    bindLanguage(usage, () => {
+      usage.textContent = tr("Sot (UTC) · ") + data.usage.calls + tr(" thirrje · ") +
+        (data.usage.reserved_micros / 1_000_000).toFixed(2) + tr(" USD të rezervuara · ") +
+        (data.usage.estimated_micros / 1_000_000).toFixed(4) + tr(" USD kosto e vlerësuar");
+    });
     events(data.events, byID('global-events'));
   }
-  notice.textContent = message;
+  showNotice(message);
   byID('workspace').hidden = false;
+  for (const node of localizedNodes.keys()) {
+    if (!node.isConnected) localizedNodes.delete(node);
+  }
 }
 
 async function refresh(delta = 0) {
@@ -309,7 +369,7 @@ async function refresh(delta = 0) {
   page += delta;
   try { await load(); } catch (error) {
     page = previous;
-    notice.textContent = errorMessage(error);
+    showNotice(errorMessage(error));
   }
 }
 byID('refresh').onclick = () => refresh();
@@ -332,10 +392,10 @@ staffForm.addEventListener('submit', async event => {
     staffForm.reset();
     pending = null;
     page = 0;
-    notice.textContent = result.reply;
+    showNotice(result.reply);
     try { await load(result.reply); } catch { /* Confirmation survives a failed history refresh. */ }
   } catch (error) {
-    notice.textContent = errorMessage(error);
+    showNotice(errorMessage(error));
   } finally {
     controls.forEach(control => { control.disabled = false; });
   }
@@ -347,9 +407,9 @@ async function saveSettings(paused, dailyMicros) {
   controls.forEach(control => { control.disabled = true; });
   try {
     await api(endpoint, { action: 'settings', paused, dailyMicros, revision: settings.revision });
-    await load(tr("Konfigurimi u ruajt."));
+    await load("Konfigurimi u ruajt.");
   } catch (error) {
-    notice.textContent = errorMessage(error);
+    showNotice(errorMessage(error));
   } finally {
     controls.forEach(control => { control.disabled = false; });
   }
@@ -365,36 +425,46 @@ byID('rollback').onclick = async event => {
   button.disabled = true;
   try {
     await api(endpoint, { action: 'rollback', id: rollback.request_id, revision: settings.revision });
-    await load(tr("Rikthimi u kërkua. Kontrollo rezultatin te veprimet."));
+    await load("Rikthimi u kërkua. Kontrollo rezultatin te veprimet.");
   } catch (error) {
-    notice.textContent = errorMessage(error);
+    showNotice(errorMessage(error));
   } finally {
     button.disabled = false;
   }
 };
 
 if (owner) {
-  byID('title').textContent = tr("Paneli i pronarit");
-  byID('history-title').textContent = tr("Të gjitha kërkesat");
+  localText(byID('title'), "Paneli i pronarit");
+  localText(byID('history-title'), "Të gjitha kërkesat");
   byID('staff-link').hidden = false;
   byID('owner-tools').hidden = false;
 } else {
   staffForm.hidden = false;
   const quick = byID('quick-help');
+  const englishHelp = {
+    upload: 'Open the product in the catalog, select photos and save. If upload fails, keep the page open and submit a request with the approximate time and a screenshot.',
+    publication: 'Open the product, check its details and photos, then use Publish to display it on the public website.',
+    pos: 'Check sizes and POS Plus codes before saving. Report missing codes with the product name and size.',
+    collection: 'Open Collections, select a collection, upload the Collection wallpaper and press Save & Publish.',
+    help: 'Reopen the support page and try opening Quick help again.'
+  };
+  let helpRequest;
   quick.addEventListener('toggle', async () => {
-    if (!quick.open) return;
+    if (!quick.open || helpRequest) return;
     const target = quick.querySelector('ul');
     try {
-      const entries = await api('/staff/support/quick-help.json');
-      target.replaceChildren(...Object.entries(entries).map(([key, value]) => element('li', language === 'en' ? ({
-      upload: 'Open the product in the catalog, select photos and save. If upload fails, keep the page open and submit a request with the approximate time and a screenshot.',
-      publication: 'Open the product, check its details and photos, then use Publish to display it on the public website.',
-      pos: 'Check sizes and POS Plus codes before saving. Report missing codes with the product name and size.',
-      collection: 'Open Collections, select a collection, upload the Collection wallpaper and press Save & Publish.',
-      help: 'Reopen the support page and try opening Quick help again.'
-    }[key] || value) : value)));
+      helpRequest = api('/staff/support/quick-help.json');
+      const entries = await helpRequest;
+      target.replaceChildren(...Object.entries(entries).map(([key, value]) => {
+        const item = element('li', '');
+        bindLanguage(item, () => {
+          item.textContent = language === 'en' && Object.hasOwn(englishHelp, key) ? englishHelp[key] : value;
+        });
+        return item;
+      }));
     } catch {
-      target.replaceChildren(element('li', tr("Udhëzimet nuk u ngarkuan. Mund ta raportosh si problem teknik.")));
+      helpRequest = null;
+      target.replaceChildren(localizedElement('li', "Udhëzimet nuk u ngarkuan. Mund ta raportosh si problem teknik."));
     }
   });
   api(endpoint + '?role=1').then(data => { byID('owner-link').hidden = !data.owner; }).catch(() => {});
@@ -403,7 +473,7 @@ refresh();
 if (!owner) {
   const refreshUnread = () => {
     if (!followUpdates || document.hidden || byID('requests').contains(document.activeElement)) return;
-    load(notice.textContent).catch(() => {});
+    load(noticeSource).catch(() => {});
   };
   setInterval(refreshUnread, 20_000);
   document.addEventListener('visibilitychange', refreshUnread);
