@@ -50,6 +50,15 @@ const translations = {
   "Konfigurimi u ruajt.": "Settings saved.",
   "Të ndalet përpunimi dhe të rikthehet versioni ": "Pause processing and restore version ",
   "Rikthimi u kërkua. Kontrollo rezultatin te veprimet.": "Rollback requested. Check activity for the result.",
+  "PIN i pronarit": "Owner PIN",
+  "Hap panelin": "Unlock",
+  "Kyç panelin": "Lock dashboard",
+  "Kërkohet PIN i pronarit.": "Owner PIN required",
+  "Vendos PIN-in me katër shifra.": "Enter a four-digit PIN.",
+  "PIN i pasaktë.": "Incorrect PIN.",
+  "Shumë tentativa. Provo më vonë.": "Too many attempts. Try again later.",
+  "PIN i pronarit nuk është i disponueshëm.": "Owner PIN unavailable.",
+  "Kyçja në server nuk u konfirmua. Provo përsëri.": "Server lock could not be confirmed. Try again.",
   "Paneli i pronarit": "Owner dashboard",
   "Të gjitha kërkesat": "All requests",
   "Udhëzimet nuk u ngarkuan. Mund ta raportosh si problem teknik.": "Help could not load. You can report a technical issue.",
@@ -175,6 +184,11 @@ let pending;
 let rollback;
 let followUpdates = false;
 let refreshVersion = 0;
+let ownerEpoch = 0;
+let ownerDeadline = 0;
+let idleTimer;
+let nextActivity = 0;
+const pinRequired = "Kërkohet PIN i pronarit.";
 const dateFormatter = () => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sq-AL', { dateStyle: 'medium', timeStyle: 'short' });
 let formatter = dateFormatter();
 let noticeSource = '';
@@ -197,6 +211,8 @@ function localizedElement(tag, source, className) {
 }
 
 async function api(url, body) {
+  const epoch = ownerEpoch;
+  const started = performance.now();
   const options = { cache: 'no-store', redirect: 'error', credentials: 'same-origin' };
   if (body) Object.assign(options, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
@@ -206,7 +222,13 @@ async function api(url, body) {
     throw Error("Hyr përsëri me llogarinë e stafit.");
   }
   const result = await response.json();
-  if(owner && response.status===423){lockOwner();throw Error(language==='en'?'Owner PIN required':'Kërkohet PIN i pronarit');}
+  if (owner && epoch !== ownerEpoch) throw Error(pinRequired);
+  if (owner && response.status === 423 && result.pinRequired) {
+    hideOwner();
+    throw Error(pinRequired);
+  }
+  const idleMs = Number(response.headers.get('x-glam-owner-idle-ms'));
+  if (owner && idleMs > 0) trackOwnerSession(started, idleMs);
   if (!response.ok) {
     throw Error(apiMessageSources.get(result.error) ?? result.error ?? "Shërbimi është përkohësisht i padisponueshëm.");
   }
@@ -343,6 +365,8 @@ async function load(message = '') {
   byID('previous').disabled = page === 0;
   byID('next').disabled = !data.hasMore;
   if (owner) {
+    byID('owner-pin').hidden = true;
+    byID('owner-lock').hidden = false;
     settings = data.settings;
     rollback = data.rollback;
     byID('rollback').hidden = !rollback;
@@ -370,7 +394,7 @@ async function refresh(delta = 0) {
   page += delta;
   try { await load(); } catch (error) {
     page = previous;
-    showNotice(errorMessage(error));
+    if (error.message !== pinRequired) showNotice(errorMessage(error));
   }
 }
 byID('refresh').onclick = () => refresh();
@@ -470,20 +494,100 @@ if (owner) {
   });
   api(endpoint + '?role=1').then(data => { byID('owner-link').hidden = !data.owner; }).catch(() => {});
 }
-let pinPanel, idleTimer;
-function lockOwner(){
- clearTimeout(idleTimer);refreshVersion++;settings=null;rollback=null;
- byID('workspace').hidden=true;byID('requests').replaceChildren();byID('global-events').replaceChildren();byID('usage').textContent='';
- if(pinPanel){pinPanel.hidden=false;return;}
- pinPanel=document.createElement('form');
- const heading=document.createElement('h2'),input=document.createElement('input'),button=document.createElement('button'),status=document.createElement('p');
- input.type='password';input.inputMode='numeric';input.pattern='[0-9]{4}';input.maxLength=4;input.required=true;input.autocomplete='off';
- bindLanguage(heading,()=>{heading.textContent=language==='en'?'Owner PIN':'PIN i pronarit';input.setAttribute('aria-label',heading.textContent);button.textContent=language==='en'?'Unlock':'Hap panelin';});
- button.type='submit';pinPanel.append(heading,input,button,status);byID('workspace').before(pinPanel);
- pinPanel.onsubmit=async e=>{e.preventDefault();button.disabled=true;try{await api(endpoint+'?unlock=1',{pin:input.value});input.value='';status.textContent='';pinPanel.hidden=true;await load();resetIdle();}catch(e){status.textContent=language==='en'?'Unable to unlock. Check PIN or try later.':'Nuk u hap. Kontrollo PIN-in ose provo më vonë.';}finally{input.value='';button.disabled=false;}};
+function hideOwner() {
+  clearTimeout(idleTimer);
+  ownerDeadline = 0;
+  nextActivity = 0;
+  ownerEpoch++;
+  refreshVersion++;
+  page = 0;
+  settings = null;
+  rollback = null;
+  byID('workspace').hidden = true;
+  byID('owner-lock').hidden = true;
+  byID('requests').replaceChildren();
+  byID('global-events').replaceChildren();
+  byID('rollback').hidden = true;
+  const usage = byID('usage');
+  localizedNodes.delete(usage);
+  usage.textContent = '';
+  const budget = settingsForm.elements.budget;
+  budget.defaultValue = '';
+  budget.value = '';
+  showNotice('');
+  byID('owner-pin').hidden = false;
 }
-function resetIdle(){if(!owner||!pinPanel?.hidden&&byID('workspace').hidden)return;clearTimeout(idleTimer);idleTimer=setTimeout(lockOwner,900000);}
-if(owner){for(const event of ['pointerdown','keydown'])document.addEventListener(event,resetIdle);refresh().then(resetIdle);}else refresh();
+
+function trackOwnerSession(started, idleMs) {
+  ownerDeadline = Math.max(ownerDeadline, started + idleMs);
+  nextActivity = Math.max(nextActivity, started + 30_000);
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(hideOwner, ownerDeadline - performance.now());
+}
+
+if (owner) {
+  const form = byID('owner-pin');
+  const input = byID('owner-pin-value');
+  const unlock = form.querySelector('button');
+  const status = byID('owner-pin-status');
+  const lock = byID('owner-lock');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (unlock.disabled) return;
+    unlock.disabled = true;
+    const pin = input.value;
+    input.value = '';
+    try {
+      await api(endpoint + '?unlock=1', { pin });
+      await load();
+      localText(status, '');
+    } catch (error) {
+      localText(status, errorMessage(error));
+    } finally {
+      unlock.disabled = false;
+    }
+  });
+
+  lock.addEventListener('click', async () => {
+    hideOwner();
+    unlock.disabled = true;
+    localText(status, '');
+    try {
+      await api(endpoint + '?lock=1', {});
+    } catch {
+      localText(status, "Kyçja në server nuk u konfirmua. Provo përsëri.");
+      lock.hidden = false;
+    } finally {
+      unlock.disabled = false;
+      input.focus();
+    }
+  });
+
+  function ownerActivity() {
+    if (!ownerDeadline || document.hidden || byID('workspace').hidden) return;
+    const now = performance.now();
+    if (now >= ownerDeadline) {
+      hideOwner();
+    } else if (now >= nextActivity) {
+      nextActivity = now + 30_000;
+      api(endpoint + '?activity=1', {}).catch(() => {});
+    }
+  }
+  for (const event of ['pointerdown', 'keydown', 'wheel']) {
+    document.addEventListener(event, ownerActivity, { passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (ownerDeadline && performance.now() >= ownerDeadline) hideOwner();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      hideOwner();
+      refresh();
+    }
+  });
+}
+
+refresh();
 if (!owner) {
   const refreshUnread = () => {
     if (!followUpdates || document.hidden || byID('requests').contains(document.activeElement)) return;

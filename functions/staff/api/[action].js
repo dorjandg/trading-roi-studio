@@ -48,10 +48,10 @@ export async function onRequest(context){
   const action=new URL(request.url).pathname.match(/^\/staff\/api\/(catalog|product|upload|publication|delete|directory|activity|support|support-owner)\/?$/)?.[1];
   if(!action)return reject(404,'Unknown staff operation');
   if(action==='support-owner'){
-   if(actor!==ownerEmail)return reject(403,'Owner access required');
-   const gate=await ownerPin(context,actor);if(gate)return gate;
+   if(actor!==ownerEmail)return reject(403,'Kjo faqe është vetëm për pronarin.');
+   return ownerPin(context,actor,()=>support(context,actor,true,true));
   }
-  if(action==='support'||action==='support-owner')return support(context,actor,actor===ownerEmail,action==='support-owner');
+  if(action==='support')return support(context,actor,actor===ownerEmail,false);
   if(action==='activity')return activity(context,actor);
   const handler=handlers.get(request.method+' '+action);
   return handler?auditStaff(context,actor,action==='product'&&request.method==='DELETE'?'photo_delete':action,()=>handler(context)):reject(405,'Method not allowed');

@@ -49,6 +49,8 @@ const staff = 'glamlingerie1@gmail.com';
 const origin = 'https://glam-lingerie.com';
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==';
 const tokens = {};
+const fixturePin = '8642';
+const idleMs = 15 * 60 * 1000;
 const original = globalThis.fetch;
 let providerCalls = 0;
 let providerFails = false;
@@ -63,7 +65,7 @@ before(async () => {
     const encode = object => Buffer.from(JSON.stringify(object)).toString('base64url');
     const now = Math.floor(Date.now() / 1000);
     const token = encode({ alg: 'RS256', kid: 'fixture' }) + '.' +
-      encode({ iss: issuer, aud: [audience], exp: now + 600, iat: now, email });
+      encode({ iss: issuer, aud: [audience], exp: now + 7200, iat: now, email });
     const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(token));
     tokens[email] = token + '.' + Buffer.from(signature).toString('base64url');
   }
@@ -98,6 +100,85 @@ function caller(env) {
     }) });
   };
 }
+
+async function ownerCaller(env) {
+  const call = caller({ ...env, GLAM_OWNER_PIN: fixturePin });
+  const response = await call('support-owner?unlock=1', owner, { pin: fixturePin });
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('set-cookie').split(';')[0];
+  return (route = 'support-owner', data) => call(route, owner, data, { headers: { cookie } });
+}
+
+test('owner PIN requires Google identity, bounds the body and fails closed without configuration', async () => {
+  const db = sqliteD1();
+  const call = caller({ GLAM_SUPPORT_DB: db, GLAM_OWNER_PIN: fixturePin });
+  assert.equal((await call('support-owner?unlock=1', null, { pin: fixturePin })).status, 401);
+  assert.equal((await call('support-owner?unlock=1', staff, { pin: fixturePin })).status, 403);
+  assert.equal((await call('support-owner?unlock=1', owner, { pin: fixturePin }, { origin: 'https://other.example' })).status, 403);
+  assert.equal((await call('support-owner?unlock=1', owner, { pin: fixturePin, padding: 'x'.repeat(128) })).status, 400);
+  assert.equal((await call('support-owner?unlock=1', owner, { pin: Number(fixturePin) })).status, 400);
+  assert.equal((await call('support-owner?lock=1', owner)).status, 423);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM support_pin_attempts').get().count, 0);
+  assert.equal((await call('support-owner?id=' + crypto.randomUUID() + '&screenshot=1', owner)).status, 423);
+  assert.equal((await call('support-owner', owner, { action: 'settings' })).status, 423);
+  assert.equal((await caller({ GLAM_SUPPORT_DB: db })('support-owner', owner)).status, 503);
+  assert.equal((await call('support?role=1', owner)).status, 200);
+  assert.equal((await call('support', staff)).status, 200);
+});
+
+test('owner PIN session expires after 15 idle minutes and lock revokes the database session', async ({ mock }) => {
+  const db = sqliteD1();
+  const call = caller({ GLAM_SUPPORT_DB: db, GLAM_OWNER_PIN: fixturePin });
+  let now = Date.now();
+  mock.method(Date, 'now', () => now);
+  const unlocked = await call('support-owner?unlock=1', owner, { pin: fixturePin });
+  assert.equal(unlocked.status, 200);
+  assert.equal(unlocked.headers.get('cache-control'), 'private, no-store');
+  assert.equal(unlocked.headers.get('x-glam-owner-idle-ms'), String(idleMs));
+  const setCookie = unlocked.headers.get('set-cookie');
+  assert.match(setCookie, /^__Host-glam-owner-session=[^;]+; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  const cookie = setCookie.split(';')[0];
+  const stored = db.sqlite.prepare('SELECT token,expires FROM support_pin_sessions').get();
+  assert.match(stored.token, /^[a-f0-9]{64}$/);
+  assert.equal(cookie.includes(stored.token), false);
+  assert.equal(stored.expires, now + idleMs);
+  const withCookie = (route, body, actor = owner) => call(route, actor, body, { headers: { cookie } });
+  assert.equal((await withCookie('support-owner', undefined, staff)).status, 403);
+  assert.equal((await withCookie('support-owner', undefined, null)).status, 401);
+  now += idleMs - 1;
+  assert.equal((await withCookie('support-owner?activity=1', {})).status, 200);
+  assert.equal(db.sqlite.prepare('SELECT expires FROM support_pin_sessions').get().expires, now + idleMs);
+  now += idleMs;
+  assert.equal((await withCookie('support-owner')).status, 423);
+  assert.equal((await withCookie('support-owner?activity=1', {})).status, 423);
+
+  const fresh = await call('support-owner?unlock=1', owner, { pin: fixturePin });
+  const current = { headers: { cookie: fresh.headers.get('set-cookie').split(';')[0] } };
+  assert.equal((await call('support-owner', owner, undefined, current)).status, 200);
+  const revoked = await call('support-owner?lock=1', owner, {}, current);
+  assert.equal(revoked.status, 200);
+  assert.match(revoked.headers.get('set-cookie'), /^__Host-glam-owner-session=;.*Max-Age=0$/);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM support_pin_sessions').get().count, 0);
+  assert.equal((await call('support-owner', owner, undefined, current)).status, 423);
+});
+
+test('simultaneous invalid PINs share five attempts and lockout blocks correct PINs until expiry', async ({ mock }) => {
+  const db = sqliteD1();
+  const call = caller({ GLAM_SUPPORT_DB: db, GLAM_OWNER_PIN: fixturePin });
+  let now = Date.now();
+  mock.method(Date, 'now', () => now);
+  const unlock = pin => call('support-owner?unlock=1', owner, { pin });
+  const rejected = await Promise.all(Array.from({ length: 20 }, () => unlock('0000')));
+  assert.equal(rejected.filter(result => result.status === 403).length, 5);
+  assert.equal(rejected.filter(result => result.status === 429).length, 15);
+  const blocked = await Promise.all(Array.from({ length: 6 }, () => unlock(fixturePin)));
+  assert.ok(blocked.every(result => result.status === 429 && !result.headers.has('set-cookie')));
+  assert.equal(db.sqlite.prepare('SELECT attempts FROM support_pin_attempts').get().attempts, 5);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM support_pin_sessions').get().count, 0);
+  now += idleMs;
+  assert.equal((await unlock(fixturePin)).status, 200);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM support_pin_attempts').get().count, 0);
+});
 
 test('owner notifications claim each review revision once across overlapping scans and uncertain sends', async () => {
   const db = sqliteD1();
@@ -155,7 +236,7 @@ test('verified Access JWT, staff/owner separation, cross-origin writes and signa
   const wrong = token.slice(0, token.lastIndexOf('.') + 1) + 'AA';
   assert.equal((await call('support', staff, undefined, { token: wrong })).status, 401);
   assert.equal((await call('support', staff, requestData(), { origin: 'https://bad.example' })).status, 403);
-  assert.equal((await call('support-owner', owner)).status, 200);
+  assert.equal((await call('support-owner', owner)).status, 503);
 });
 
 test('ticket to scheduled Albanian response, idempotency, private history and screenshots', async () => {
@@ -188,21 +269,22 @@ test('ticket to scheduled Albanian response, idempotency, private history and sc
 test('owner controls, pause, resolution and stale revision protection', async () => {
   const env = { GLAM_SUPPORT_DB: sqliteD1() };
   const call = caller(env);
+  const callOwner = await ownerCaller(env);
   const { id } = await (await call('support', staff, requestData({ kind: 'feature' }))).json();
-  assert.equal((await call('support-owner', owner, { action: 'settings', paused: true, dailyMicros: 0, revision: 0 })).status, 200);
+  assert.equal((await callOwner('support-owner', { action: 'settings', paused: true, dailyMicros: 0, revision: 0 })).status, 200);
   assert.equal(await processSupport(env), false);
-  assert.equal((await call('support-owner', owner, { action: 'settings', paused: false, dailyMicros: 0, revision: 0 })).status, 409);
-  assert.equal((await call('support-owner', owner, { action: 'settings', paused: false, dailyMicros: 0, revision: 1 })).status, 200);
+  assert.equal((await callOwner('support-owner', { action: 'settings', paused: false, dailyMicros: 0, revision: 0 })).status, 409);
+  assert.equal((await callOwner('support-owner', { action: 'settings', paused: false, dailyMicros: 0, revision: 1 })).status, 200);
   await processSupport(env);
-  const { requests, events } = await (await call('support-owner?id=' + id, owner)).json();
+  const { requests, events } = await (await callOwner('support-owner?id=' + id)).json();
   assert(events.some(event => event.kind === 'automatic_triage'));
   assert.equal(requests[0].actor, staff);
   const change = { action: 'revise', id, revision: requests[0].revision, text: 'Propozim privat' };
-  assert.equal((await call('support-owner', owner, change)).status, 200);
-  assert.equal((await call('support-owner', owner, { ...change, action: 'approve' })).status, 409);
+  assert.equal((await callOwner('support-owner', change)).status, 200);
+  assert.equal((await callOwner('support-owner', { ...change, action: 'approve' })).status, 409);
   const staffCase = (await (await call('support?id=' + id)).json()).requests[0];
   assert.equal(staffCase.proposal, undefined);
-  assert.equal((await call('support-owner', owner, { ...change, revision: change.revision + 1, action: 'resolve', text: 'U zgjidh.' })).status, 200);
+  assert.equal((await callOwner('support-owner', { ...change, revision: change.revision + 1, action: 'resolve', text: 'U zgjidh.' })).status, 200);
   assert.equal((await (await call('support?id=' + id)).json()).requests[0].reply, 'U zgjidh.');
 });
 
@@ -210,6 +292,7 @@ test('provider flag and budget gate, redaction, usage and no rebilling on ambigu
   const db = sqliteD1();
   const env = { GLAM_SUPPORT_DB: db, GLAM_OPENAI_KEY: 'test-only' };
   const call = caller(env);
+  const callOwner = await ownerCaller(env);
   const body = () => requestData({ kind: 'issue', message: 'email staff@example.test token: abcdef', screenshot: { mime: 'image/png', encoded: png } });
   db.sqlite.exec('UPDATE support_settings SET daily_micros=500000');
   await call('support', staff, body());
@@ -223,7 +306,7 @@ test('provider flag and budget gate, redaction, usage and no rebilling on ambigu
   assert(!JSON.stringify(providerBody).includes('staff@example.test'));
   assert(!JSON.stringify(providerBody).includes('abcdef'));
   assert.equal(providerBody.input[0].content[1].type, 'input_image');
-  assert.match((await (await call('support-owner?id=' + success.id, owner)).json()).requests[0].proposal, /Kontrollo/);
+  assert.match((await (await callOwner('support-owner?id=' + success.id)).json()).requests[0].proposal, /Kontrollo/);
   assert.doesNotMatch((await (await call('support?id=' + success.id)).json()).requests[0].reply, /Kontrollo/);
   providerFails = true;
   const uncertain = await (await call('support', staff, body())).json();
@@ -234,7 +317,7 @@ test('provider flag and budget gate, redaction, usage and no rebilling on ambigu
   await call('support', staff, body());
   await processSupport(env);
   assert.equal(providerCalls, 2);
-  const { usage } = await (await call('support-owner', owner)).json();
+  const { usage } = await (await callOwner('support-owner')).json();
   assert.equal(usage.reserved_micros, 500000);
   assert.equal(usage.estimated_micros, 165);
 });
@@ -279,6 +362,7 @@ test('curated GitHub repair, exact CI gates, Cloudflare verification and owner r
   const deployed = '2'.repeat(8) + '-2222-2222-2222-' + '2'.repeat(12);
   const help = readFileSync(new URL('../glam/staff/support/quick-help.json', import.meta.url), 'utf8');
   const call = caller(env);
+  const callOwner = await ownerCaller(env);
   const { id } = await (await call('support', staff, requestData({ kind: 'issue', topic: 'help' }))).json();
   const branch = 'glam-support-repair-' + id;
   let current = previous, prMade = false, branchMade = false, patchMade = false, verified = false, mergeCalls = 0;
@@ -362,12 +446,12 @@ test('curated GitHub repair, exact CI gates, Cloudflare verification and owner r
     assert.equal(mergeCalls, 1);
     await next();
     assert.equal((await (await call('support?id=' + id)).json()).requests[0].state, 'resolved');
-    const dashboard = await (await call('support-owner', owner)).json();
+    const dashboard = await (await callOwner('support-owner')).json();
     assert.equal(dashboard.rollback.previous_id, previous);
     const rollback = { action: 'rollback', id, revision: dashboard.settings.revision };
-    assert.equal((await call('support-owner', owner, rollback)).status, 200);
-    assert.equal((await call('support-owner', owner, rollback)).status, 409);
-    assert.equal((await (await call('support-owner', owner)).json()).settings.paused, 1);
+    assert.equal((await callOwner('support-owner', rollback)).status, 200);
+    assert.equal((await callOwner('support-owner', rollback)).status, 409);
+    assert.equal((await (await callOwner('support-owner')).json()).settings.paused, 1);
     await processRollback(env);
     assert.equal(current, previous);
     assert.equal(db.sqlite.prepare('SELECT state FROM support_rollbacks').get().state, 'done');

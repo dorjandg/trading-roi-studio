@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#282127">
 <title>Mbështetja · GLAM Staff</title>
-<link rel="stylesheet" href="/staff/support/support.css?v=20261202-2">
-<script type="module" src="/staff/support/support.js?v=20261202-2"></script>
+<link rel="stylesheet" href="/staff/support/support.css?v=20261202-3">
+<script type="module" src="/staff/support/support.js?v=20261202-3"></script>
 </head>
 <body>
 <main>
@@ -18,11 +18,20 @@
       <a href="/staff/">Katalogu</a>
       <a id="owner-link" href="/staff/support/?owner=1" hidden>Paneli i pronarit</a>
       <a id="staff-link" href="/staff/support/" hidden>Kërkesat e mia</a>
+      <button id="owner-lock" type="button" hidden>Kyç panelin</button>
       <select id="support-language" aria-label="Gjuha"><option value="en">EN</option><option value="sq">AL</option></select>
     </nav>
   </header>
   <h1 id="title">Mbështetja e stafit</h1>
   <p id="notice" role="status" aria-live="polite"></p>
+  <form id="owner-pin" class="panel" hidden>
+    <label for="owner-pin-value">PIN i pronarit</label>
+    <div class="actions">
+      <input id="owner-pin-value" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+      <button class="primary" type="submit">Hap panelin</button>
+    </div>
+    <p id="owner-pin-status" class="hint" role="status"></p>
+  </form>
   <div class="layout" id="workspace" hidden>
     <form id="new-request" class="panel" hidden>
       <h2>Kërkesë e re</h2>

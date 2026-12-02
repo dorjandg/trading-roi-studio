@@ -7,21 +7,52 @@ const root = process.env.GLAM_SUPPORT_ASSET_ROOT || resolve(__dirname, '../glam/
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP8z0AaYCJR/aiGUQ1DSAMAQC4BH2bjRnMAAAAASUVORK5CYII=','base64');
 let record;
 let ownerMode = false;
+let ownerLocks = 0;
+let ownerHeartbeats = 0;
+const browserPin = '8642';
 const created = Date.UTC(2026, 6, 24, 15, 20);
 const receipt = 'Kërkesa u regjistrua. Përgjigjja dhe statusi do të shfaqen këtu.';
 const event = { kind: 'owner_revise', detail: 'Shënim i ruajtur', created };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  const reply = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+  const reply = (body, status = 200, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+    res.end(JSON.stringify(body));
+  };
+  async function readBody() {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    return JSON.parse(Buffer.concat(chunks));
+  }
   if (url.pathname === '/staff/api/support' || url.pathname === '/staff/api/support-owner') {
     if (url.searchParams.has('role')) return reply({ owner: ownerMode });
     const dashboard = url.pathname.endsWith('-owner');
     if (dashboard && !ownerMode) return reply({ error: 'Kjo faqe është vetëm për pronarin.' }, 403);
-    if (dashboard && url.searchParams.has('id')) return reply({ events: [event] });
+    if (dashboard) {
+      if (req.method === 'POST' && url.searchParams.has('unlock')) {
+        const { pin } = await readBody();
+        if (pin !== browserPin) return reply({ error: 'Incorrect PIN.' }, 403);
+        return reply({ ok: true }, 200, {
+          'Set-Cookie': 'fixture-owner=valid; Path=/; HttpOnly; SameSite=Strict',
+          'x-glam-owner-idle-ms': '900000'
+        });
+      }
+      if (req.method === 'POST' && url.searchParams.has('lock')) {
+        ownerLocks++;
+        return reply({ ok: true }, 200, { 'Set-Cookie': 'fixture-owner=; Path=/; Max-Age=0' });
+      }
+      if (!req.headers.cookie?.includes('fixture-owner=valid')) {
+        return reply({ error: 'Owner PIN required', pinRequired: true }, 423);
+      }
+      res.setHeader('x-glam-owner-idle-ms', '900000');
+      if (url.searchParams.has('activity')) {
+        ownerHeartbeats++;
+        return reply({ ok: true });
+      }
+      if (url.searchParams.has('id')) return reply({ events: [event] });
+    }
     if (req.method === 'POST') {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const data = JSON.parse(Buffer.concat(chunks));
+      const data = await readBody();
       if (dashboard) {
         assert.equal(data.action, 'settings');
         return reply({ ok: true });
@@ -50,6 +81,13 @@ const server = http.createServer(async (req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   let browser;
+  async function unlockDashboard(page, language = 'sq') {
+    await page.locator('#owner-pin').waitFor();
+    await page.getByLabel(language === 'en' ? 'Owner PIN' : 'PIN i pronarit').fill(browserPin);
+    await page.getByRole('button', { name: language === 'en' ? 'Unlock' : 'Hap panelin' }).click();
+    await page.locator('#workspace').waitFor();
+    assert.equal(await page.locator('#owner-pin-value').inputValue(), '');
+  }
   try {
     browser = await chromium.launch({ executablePath: process.env.GLAM_CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -76,11 +114,22 @@ const server = http.createServer(async (req, res) => {
     await page.goto(base + '/staff/support/?owner=1');
     await page.getByText('Kjo faqe është vetëm për pronarin.').waitFor();
     assert.equal(await page.locator('#owner-tools').isVisible(), false);
+    assert.equal(await page.locator('#owner-pin').isVisible(), false);
     await page.locator('#support-language').selectOption('en');
     await page.getByText('This page is for the owner only.').waitFor();
     await page.locator('#support-language').selectOption('sq');
     ownerMode = true;
     await page.goto(base + '/staff/support/?owner=1');
+    await page.getByLabel('PIN i pronarit').fill('0000');
+    await page.getByRole('button', { name: 'Hap panelin' }).click();
+    await page.getByText('PIN i pasaktë.').waitFor();
+    assert.equal(await page.locator('#owner-pin-value').inputValue(), '');
+    assert.equal(await page.locator('#workspace').isVisible(), false);
+    await page.locator('#support-language').selectOption('en');
+    await page.getByText('Incorrect PIN.').waitFor();
+    await page.getByLabel('Owner PIN').waitFor();
+    await page.locator('#support-language').selectOption('sq');
+    await unlockDashboard(page);
     await page.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await page.locator('#support-language').selectOption('en');
     await page.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
@@ -166,6 +215,7 @@ const server = http.createServer(async (req, res) => {
       assert.equal(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
     await desktop.goto(base + '/staff/support/?owner=1');
+    await unlockDashboard(desktop);
     await desktop.getByRole('button', { name: 'Ndalo përpunimin' }).waitFor();
     await desktop.locator('#support-language').selectOption('en');
     await desktop.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
@@ -176,14 +226,37 @@ const server = http.createServer(async (req, res) => {
     await noStorage.addInitScript(() => {
       Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } });
     });
+    await noStorage.clock.install();
     await noStorage.goto(base + '/staff/support/?owner=1');
     await noStorage.getByRole('heading', { name: 'Paneli i pronarit' }).waitFor();
     await noStorage.locator('#support-language').selectOption('en');
     await noStorage.getByRole('heading', { name: 'Owner dashboard' }).waitFor();
+    await unlockDashboard(noStorage, 'en');
     await noStorage.getByRole('button', { name: 'Pause processing' }).waitFor();
     assert.equal(await noStorage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await noStorage.locator('#title').evaluate(node => getComputedStyle(node).fontSize), '23px');
     assert.ok(await noStorage.locator('#support-language').evaluate(node => node.getBoundingClientRect().height) >= 32);
-    console.log('Chromium passed live language switching, activity, notifications, draft fields and attachments, history, authorization, persistence, blocked storage, and 320/390/1280px layouts.');
+    await noStorage.clock.fastForward(31_000);
+    const touch = noStorage.waitForResponse(response => response.url().includes('?activity=1'));
+    await noStorage.locator('#title').tap();
+    assert.equal((await touch).status(), 200);
+    assert.equal(ownerHeartbeats, 1);
+    await noStorage.clock.fastForward(890_000);
+    assert.equal(await noStorage.locator('#workspace').isVisible(), true);
+    await noStorage.clock.fastForward(15_000);
+    await noStorage.getByLabel('Owner PIN').waitFor();
+    assert.equal(await noStorage.locator('#requests').textContent(), '');
+    assert.equal(await noStorage.locator('#global-events').textContent(), '');
+    await noStorage.locator('#support-language').selectOption('sq');
+    assert.equal(await noStorage.locator('#usage').textContent(), '');
+    await unlockDashboard(noStorage);
+    const revoked = noStorage.waitForResponse(response => response.url().includes('?lock=1'));
+    await noStorage.getByRole('button', { name: 'Kyç panelin' }).click();
+    assert.equal((await revoked).status(), 200);
+    assert.equal(ownerLocks, 1);
+    await noStorage.reload();
+    await noStorage.getByLabel('PIN i pronarit').waitFor();
+    assert.equal(await noStorage.locator('#workspace').isVisible(), false);
+    console.log('Chromium passed EN/AL PIN flows, idle and manual lock, activity, staff authorization, drafts, history, blocked storage, and 320/390/1280px layouts.');
   } finally { await browser?.close(); server.close(); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
