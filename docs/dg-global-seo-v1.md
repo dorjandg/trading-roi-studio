@@ -1,0 +1,2 @@
+# DG Global SEO V1 candidate
+No production deployment. Public homepage and verified secondary route only. No private content in sitemap. Property and product detail query URLs are deliberately left unchanged until verified per-item canonical URLs and published catalog feeds exist. Existing login/security paths preserved. Hreflang deferred until each language has a crawlable, server-rendered URL. Run: node --experimental-default-type=module --test tests/glam-public-seo.test.mjs. Verify actual preview routes, security boundaries, and Google Search Console before merging.
