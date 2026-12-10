@@ -468,8 +468,8 @@ document.getElementById('exportCatalog').onclick=()=>{const data={format:'glam-c
   const guide=document.createElement('p');guide.className='hint';guide.textContent='You are editing '+active+'. Every photo added below belongs ONLY to '+active+'. Select another color above to edit its photos.';section.append(guide);
   const pos=document.createElement('div');pos.style.cssText='padding:10px;border:1px solid #65565d;border-radius:8px;margin:8px 0';
   const posColor=active;
-  const title=document.createElement('h4');title.textContent='POS Plus — '+posColor+' / sizes';title.style.margin='0 0 8px';pos.append(title);
-  const hint=document.createElement('p');hint.className='hint';hint.textContent='Sizes appear automatically from the product. Enter the corresponding codes manually; one per line. Previously saved codes remain unassigned until you match them to a size.';pos.append(hint);
+  const title=document.createElement('h4');title.textContent='POS Plus codes — '+posColor+' / sizes';title.style.margin='0 0 8px';pos.append(title);
+  const hint=document.createElement('p');hint.className='hint';hint.textContent='Manual reference only. Check stock in POS Plus and update availability below. No automatic POS Plus sync. Enter one code per line. Previously saved codes remain unassigned until you match them to a size.';pos.append(hint);
   const old=current()?.pos_plus_size_codes||{},oldSizes=Object.hasOwn(old,posColor)?old[posColor]:{};
   const legacyCodes=current()?.pos_plus_codes||{};
   function codeField(name,values){const label=document.createElement('label');label.style.cssText='display:block;margin:6px 0';label.textContent=name;const input=document.createElement('textarea');input.dataset.posInput='true';input.rows=2;input.style.cssText='width:100%;min-height:42px';input.placeholder='One code per line';input.value=(values||[]).join('\n');label.append(input);pos.append(label);return input}
@@ -520,7 +520,7 @@ document.getElementById('exportCatalog').onclick=()=>{const data={format:'glam-c
   };
   const uploadLabel=document.createElement('label');uploadLabel.style.cssText='display:block;margin:12px 0 6px;font-weight:700';uploadLabel.textContent='Upload '+active+' photos from your device';uploadLabel.append(file);section.append(uploadLabel);
   const urlRow=document.createElement('div');urlRow.style.cssText='display:flex;gap:6px;margin:9px 0';const url=document.createElement('input');url.type='url';url.placeholder='Or paste an image URL for this color';url.style.cssText='flex:1;min-width:0';const addUrl=document.createElement('button');addUrl.type='button';addUrl.textContent='Add photo';addUrl.onclick=()=>{if(!/^https:\/\//i.test(url.value.trim())){notice.textContent='Use an HTTPS image URL.';return}photos[active]=[...imagesFor(active),url.value.trim()];sync();save()};urlRow.append(url,addUrl);section.append(urlRow);
-  const stockHeading=document.createElement('p');stockHeading.textContent='Sizes available in '+active;stockHeading.style.fontWeight='700';section.append(stockHeading);
+  const stockHeading=document.createElement('p');stockHeading.textContent='Manual stock — sizes available in '+active;stockHeading.style.fontWeight='700';section.append(stockHeading);
   for(const size of sizes.length?sizes:['One size']){
    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px;border-bottom:1px solid #65535a';
    const label=document.createElement('span');label.textContent=size;const select=document.createElement('select');select.setAttribute('aria-label',active+' '+size+' stock');
