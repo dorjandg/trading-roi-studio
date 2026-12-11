@@ -132,6 +132,14 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   }
   function colorPhotosFor(p,color){const norm=v=>String(v).trim().toLowerCase();const values=Object.entries(p.color_gallery||{}).filter(([k])=>norm(k)===norm(color)).flatMap(([,v])=>photoUrls(v));return [...new Set([...values,...Object.entries(p.color_images||{}).filter(([k])=>norm(k)===norm(color)).flatMap(([,v])=>photoUrls(v))])]}
   function basePhotos(p){return [...new Set([...photoUrls(p.images),...photoUrls(p.image_url),...Object.values(p.color_gallery||{}).flatMap(photoUrls),...Object.values(p.color_images||{}).flatMap(photoUrls)])]}
+  function productOutOfStock(p){
+    if(p.catalog_status==='sold_out'||p.availability==='out_of_stock')return true;
+    const colors=[...new Set(String(p.colors||'').split(',').map(v=>v.trim()).filter(Boolean))];
+    const sizes=[...new Set(String(p.sizes||'').split(',').map(v=>v.trim()).filter(Boolean))];
+    if(!colors.length&&!sizes.length)return false;
+    const variants=p.variant_stock||{};
+    return (colors.length?colors:['']).every(color=>(sizes.length?sizes:['One size']).every(size=>variants[JSON.stringify([color,size])]==='out_of_stock'));
+  }
   function render(id,resetBrand=true){
     if(active!==id){activeSub='';activeType='';search.value='';brandSelect.value=''}else if(resetBrand){brandSelect.value=''}
     active=id;grid.replaceChildren();
@@ -163,7 +171,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     const option=document.createElement('option');option.value='';option.textContent='All brands';brandSelect.append(option);
     for(const brand of brands){const opt=document.createElement('option');opt.value=brand;opt.textContent=brand;brandSelect.append(opt)}
     if(brands.includes(previous)&&!resetBrand)brandSelect.value=previous;brandSelect.hidden=brands.length<2&&!brandSelect.value;reset.hidden=!(search.value.trim()||activeSub||activeType||brandSelect.value);
-    const matches=scoped.filter(p=>(!brandSelect.value||p.brand===brandSelect.value)&&searchMatches(p,search.value));
+    const matches=scoped.filter(p=>(!brandSelect.value||p.brand===brandSelect.value)&&searchMatches(p,search.value)).sort((a,b)=>Number(productOutOfStock(a))-Number(productOutOfStock(b)));
     count.textContent=matches.length+' '+(matches.length===1?'piece':'pieces');
     if(!matches.length){const p=document.createElement('p');p.className='empty';p.textContent=loadFailed?'Catalog temporarily unavailable. Please refresh.':!loaded?'Loading products…':search.value.trim()||activeType||activeSub||brandSelect.value?'No matching products. Try a different search or filter.':'No products currently listed in this collection.';grid.append(p);return}
     for(const p of matches){
