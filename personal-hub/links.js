@@ -894,8 +894,8 @@ window.PERSONAL_HUB_DATA = {
     {
       "id": "glam-staff",
       "title": "GLAM — Staff Dashboard",
-      "url": "https://studio-preview.glam-lingerie.com/staff/",
-      "description": "Previously saved staff link; confirm current access before use.",
+      "url": "https://glam-lingerie.com/staff/",
+      "description": "GLAM Staff Dashboard for catalog management.",
       "category": "glam",
       "type": "Business tool",
       "symbol": "GL",
@@ -954,10 +954,10 @@ window.PERSONAL_HUB_DATA = {
     {
       "id": "ai-trading-lab",
       "title": "AI Trading Lab",
-      "url": "https://github.com/dorjandg/ai-trading-lab",
+      "url": "https://ai-trading-lab-c50.pages.dev/",
       "category": "trading",
-      "description": "Private development repository; no verified live website yet.",
-      "type": "Development repository",
+      "description": "Chart-based GPT teaching workspace; no broker execution.",
+      "type": "My website",
       "symbol": "AI",
       "accent": "purple"
     },
@@ -1034,6 +1034,77 @@ window.PERSONAL_HUB_DATA = {
       "accent": "green",
       "type": "Guest website",
       "category": "pavin"
+    },
+    {
+      "id": "dg-backtesting-studio",
+      "title": "DG Backtesting Studio",
+      "url": "https://dg-backtesting-studio.dorjan-gjoni-dg.workers.dev/",
+      "description": "DG's trading backtesting and analysis workspace.",
+      "category": "trading",
+      "type": "My website",
+      "symbol": "DB",
+      "accent": "blue",
+      "tags": [
+        "DG",
+        "backtesting",
+        "trading",
+        "analysis"
+      ]
+    },
+    {
+      "id": "doen-gjoni-becoming",
+      "title": "Doen Gjoni — Becoming",
+      "url": "https://doengjoni.com/",
+      "description": "Doen Gjoni's personal website and Becoming project.",
+      "category": "workspaces",
+      "type": "My website",
+      "symbol": "DG",
+      "accent": "purple",
+      "tags": [
+        "Doen Gjoni",
+        "Becoming"
+      ]
+    },
+    {
+      "id": "inner-conversations",
+      "title": "Inner Conversations",
+      "url": "https://innerconversations.life/",
+      "description": "Inner Conversations website.",
+      "category": "workspaces",
+      "type": "My website",
+      "symbol": "IC",
+      "accent": "purple",
+      "tags": [
+        "Inner Conversations"
+      ]
+    },
+    {
+      "id": "dialogues-within",
+      "title": "Dialogues Within",
+      "url": "https://dialogueswithin.com/",
+      "description": "Dialogues Within website.",
+      "category": "workspaces",
+      "type": "My website",
+      "symbol": "DW",
+      "accent": "blue",
+      "tags": [
+        "Dialogues Within"
+      ]
+    },
+    {
+      "id": "inner-conversations-editor",
+      "title": "Inner Conversations Editor",
+      "url": "https://editor.dialogueswithin.com/",
+      "description": "Private editor for Inner Conversations content.",
+      "category": "worktools",
+      "type": "Business tool",
+      "symbol": "ICE",
+      "accent": "purple",
+      "tags": [
+        "Inner Conversations",
+        "Editor",
+        "Private"
+      ]
     }
   ]
 };
