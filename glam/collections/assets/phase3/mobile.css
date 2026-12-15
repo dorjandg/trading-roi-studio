@@ -1,0 +1,230 @@
+/* This stylesheet is loaded only by the mobile and tablet media query. */
+#home.hero {
+  background: #100b0b;
+  min-height: max(570px, 100svh);
+  height: auto;
+  padding-block: 98px 74px;
+}
+
+#home .hero-image {
+  width: 100%;
+  opacity: .93;
+  mask-image: none;
+  object-fit: cover;
+  object-position: 92% 35%;
+  filter: none;
+  animation: none;
+}
+
+#home.hero::after {
+  background: linear-gradient(90deg, rgba(13, 8, 8, .88), rgba(13, 8, 8, .62) 40%, rgba(13, 8, 8, .13) 77%, transparent);
+}
+
+#home .hero-content {
+  margin-inline: clamp(18px, 6vw, 56px);
+  max-width: min(70%, 31rem);
+}
+
+#home .hero-content h1 {
+  font-size: clamp(40px, 10.4vw, 83px);
+  line-height: .93;
+  margin-block: clamp(18px, 4vw, 34px);
+}
+
+#home .hero-content p {
+  max-width: 29ch;
+  font-size: clamp(11px, 2.8vw, 13px);
+  line-height: 1.55;
+}
+
+#home .hero-content .line-link {
+  max-width: 100%;
+  gap: .6rem;
+}
+
+#collections .intro-copy {
+  margin-bottom: clamp(14px, 3vw, 36px);
+}
+
+#collections .collection-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 2.2vw, 20px);
+  margin-top: 0;
+}
+
+#collections .collection-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: end;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(10px, 2.5vw, 20px);
+  grid-column: 1 / -1;
+  aspect-ratio: 16 / 9;
+}
+
+#collections .collection-card:is([data-filter="lingerie"], [data-filter="bodywear"]) {
+  grid-column: auto;
+  aspect-ratio: 3 / 4;
+}
+
+#collections .collection-card > div {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+#collections .collection-card h3 {
+  font-size: clamp(19px, 5.3vw, 38px);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+#collections .collection-card .arrow {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  position: relative;
+  inset: auto;
+  margin: 0;
+  font-size: clamp(14px, 3.6vw, 24px);
+  line-height: 1;
+  transform: none;
+}
+
+#collections .collection-card .collection-photo,
+#collections .collection-card:hover .collection-photo,
+#collections .collection-card:focus-visible .collection-photo {
+  opacity: .92;
+  object-position: center;
+  transform: none !important;
+  transition: none !important;
+}
+
+.contact-section {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 40px);
+}
+
+.contact-section > div:first-child > h2 {
+  display: none;
+}
+
+.contact-section .phase2-contact {
+  order: -1;
+  min-height: clamp(245px, 77vw, 500px);
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  background: #120e0f !important;
+}
+
+.contact-section .phase2-contact .phase2-panel-photo {
+  object-position: center;
+}
+
+.contact-section .phase3-contact-overlay[hidden] {
+  display: grid;
+  position: relative;
+  z-index: 1;
+  justify-items: center;
+  place-content: center;
+  gap: clamp(18px, 4vw, 30px);
+  padding: clamp(15px, 5vw, 36px);
+  color: #f3e8df;
+  text-align: center;
+  text-shadow: 0 1px 12px #100b0b;
+}
+
+.phase3-contact-overlay .glam-wordmark {
+  color: inherit;
+  gap: .3rem;
+}
+
+.phase3-contact-overlay .glam-wordmark strong {
+  font-size: clamp(54px, 16vw, 96px);
+}
+
+.phase3-contact-overlay .glam-wordmark small {
+  color: inherit;
+}
+
+.contact-section .phase3-contact-overlay h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(24px, 7vw, 49px);
+  font-style: italic;
+  letter-spacing: .01em;
+  line-height: 1.1;
+}
+
+#grid [data-category="lingerie"] > .collection {
+  --collection-cover: image-set(url('/collections/assets/phase3/lingerie-mobile-720.webp') 1x, url('/collections/assets/phase3/lingerie-mobile-1086.webp') 2x) !important;
+}
+
+#grid [data-category="bodywear"] > .collection {
+  --collection-cover: image-set(url('/collections/assets/phase3/bodywear-mobile-720.webp') 1x, url('/collections/assets/phase3/bodywear-mobile-1086.webp') 2x) !important;
+}
+
+#grid :is([data-category="lingerie"], [data-category="bodywear"]) > .collection {
+  min-height: 0;
+  aspect-ratio: 3 / 4;
+  padding: clamp(12px, 3vw, 24px);
+}
+
+#grid .collection:hover::before,
+#grid .collection:focus-visible::before {
+  transform: none;
+}
+
+#grid :is([data-category="home"], [data-category="scents"], [data-category="accessories"], [data-category="solutions"]) {
+  grid-column: 1 / -1;
+}
+
+#grid :is([data-category="home"], [data-category="scents"], [data-category="accessories"], [data-category="solutions"]) > .collection {
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+}
+
+.glam-collection-intro #collectionWallpaper[srcset*="/collections/assets/phase3/"] {
+  height: auto !important;
+  aspect-ratio: 3 / 4;
+  max-height: 70svh;
+  object-fit: contain !important;
+  background: #161114;
+}
+
+@media (min-width: 651px) {
+  #collections .collection-card:not(:is([data-filter="lingerie"], [data-filter="bodywear"])) {
+    grid-column: auto;
+  }
+
+  .contact-section .phase2-contact {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (orientation: landscape) {
+  #home.hero {
+    min-height: max(380px, 100svh);
+    padding-block: 72px 28px;
+  }
+
+  #home .hero-image {
+    width: min(63%, 580px);
+    object-position: 90% 32%;
+  }
+
+  #home .hero-content {
+    max-width: min(48%, 30rem);
+  }
+
+  #home .hero-content h1 {
+    font-size: clamp(35px, 7.4vw, 55px);
+    margin-block: 12px 17px;
+  }
+
+  #home .scroll {
+    display: none;
+  }
+}
