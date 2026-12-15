@@ -127,12 +127,13 @@ window.PERSONAL_HUB_DATA = {
   "links": [
     {
       "id": "trading-roi-studio",
-      "title": "Trading ROI Studio",
-      "url": "https://trading-roi-studio.pages.dev/",
-      "description": "Trading account planning, prop-firm strategies, scenario comparisons and simulations.",
+      "title": "Trading ROI Calculator",
+      "url": "https://trading-roi-studio.pages.dev/p4-reverse-cost-demo",
+      "description": "Plan prop-firm evaluation costs, pass rates, payouts and net return with the 4Ds Trading Studio ROI calculator.",
       "category": "trading",
       "type": "My website",
-      "symbol": "TR",
+      "symbol": "ROI",
+      "logoUrl": "/icons/p4-calculator.svg",
       "accent": "blue",
       "featured": true,
       "tags": [
