@@ -48,7 +48,7 @@ main:has(#detail.open){padding-top:24px;max-width:1280px}
 #glamProductDialog .glam-stock-message{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0 12px}
 #glamProductDialog .glam-stock-legend{font-size:11px;color:#b9aaa9}
 #glamProductDialog .glam-size-option:focus-visible{outline:2px solid #e2bfb4;outline-offset:2px}
-</style></head><body><header><a class="logo glam-site-brand" href="/" aria-label="GLAM Lingerie and Scents homepage"><strong>glam.</strong><small>LINGERIE &amp; SCENTS</small></a><a class="back" href="/">← HOME</a></header><main><div id="overview"><span class="eyebrow">GLAM · The curated edit</span><h1>Our collections.</h1><p class="lead">Explore the worlds of GLAM. Each collection has its own character, selected with care and discretion.</p><div class="grid" id="grid"></div></div><section class="detail" id="detail"><button class="return" id="return" type="button">← ALL COLLECTIONS</button> <a class="back" href="/" style="margin-left:14px">← HOME</a><div class="glam-collection-intro"><img id="collectionWallpaper" alt="" hidden style="width:100%;height:clamp(160px,34vw,350px);object-fit:cover;object-position:center;border-radius:6px;margin-bottom:16px"><div class="glam-collection-title"><span class="eyebrow">GLAM · Collection</span><h2 id="detailTitle"></h2><p class="description" id="detailDescription"></p></div><a class="inquire" id="inquire" target="_blank" rel="noopener noreferrer">ENQUIRE ↗</a><div class="subgrid" id="subgrid"></div></div></section></main><footer>GLAM LINGERIE &amp; SCENTS · TIRANA</footer><script>
+</style><link rel="stylesheet" href="/collections/assets/phase2/catalog.css"></head><body><header><a class="logo glam-site-brand" href="/" aria-label="GLAM Lingerie and Scents homepage"><strong>glam.</strong><small>LINGERIE &amp; SCENTS</small></a><div class="glam-catalog-header-controls"><a class="back" href="/" data-catalog-text="home">← HOME</a><select id="catalogLanguage" aria-label="Language"><option value="sq">Shqip</option><option value="en">English</option><option value="it">Italiano</option></select></div></header><main><div id="overview"><span class="eyebrow" data-catalog-text="overviewLabel">GLAM · The curated edit</span><h1 data-catalog-text="title">Our collections.</h1><p class="lead" data-catalog-text="lead">Explore the worlds of GLAM. Each collection has its own character, selected with care and discretion.</p><div class="grid" id="grid"></div></div><section class="detail" id="detail"><button class="return" id="return" type="button" data-catalog-text="allCollections">← ALL COLLECTIONS</button> <a class="back" href="/" style="margin-left:14px" data-catalog-text="home">← HOME</a><div class="glam-collection-intro"><img id="collectionWallpaper" alt="" hidden style="width:100%;height:clamp(160px,34vw,350px);object-fit:cover;object-position:center;border-radius:6px;margin-bottom:16px"><div class="glam-collection-title"><span class="eyebrow">GLAM · Collection</span><h2 id="detailTitle"></h2><p class="description" id="detailDescription"></p></div><a class="inquire" id="inquire" target="_blank" data-catalog-text="enquire" rel="noopener noreferrer">ENQUIRE ↗</a><div class="subgrid" id="subgrid"></div></div></section></main><footer>GLAM LINGERIE &amp; SCENTS · TIRANA</footer><script src="/collections/assets/phase2/catalog.js"></script><script>
 const collections=[
 {id:'glam',name:'GLAM Collection',tag:'GLAM / THE CURATED EDIT',description:'Discover the latest additions to the GLAM collection.',items:[]},
 {id:'lingerie',name:'Lingerie',tag:'01 / INTIMATE ELEGANCE',description:'Considered lingerie, designed for confidence and personal expression.',items:['Bras','Briefs & Sets','Fine Lingerie']},
@@ -58,33 +58,90 @@ const collections=[
 {id:'accessories',name:'Accessories',tag:'05 / THE DETAILS',description:'Finishing touches that complement a distinctive wardrobe.',items:['Hair Accessories','Scarves','Beauty Cases','Footwear']},
 {id:'solutions',name:'Solutions',tag:'06 / DISCREET ESSENTIALS',description:'Thoughtful solutions for different outfits and occasions.',items:['Shapewear','Breast Tape','Backless Bras']}
 ];
-const grid=document.getElementById('grid');let collectionProducts=null;
-function collectionRows(id){return (collectionProducts||[]).filter(p=>childDirectory.has(id)?String(p.category||'')===id:rootFor(p.category)===id)}
-function validCollectionCover(v){return typeof v==='string'&&(/^(?:\/images\/catalog\/[a-zA-Z0-9._-]+|\/api\/product-image\/[a-f0-9-]{36}\.(?:jpg|png|webp|gif|avif))$/i.test(v)||/^https:\/\//.test(v))}
-function coverFor(c,rows){const urls=[c.image_url,...rows.flatMap(p=>[p.image_url,...(Array.isArray(p.images)?p.images:[]),...Object.values(p.color_gallery||{}).flat(),...Object.values(p.color_images||{})])];return urls.find(validCollectionCover)||''}
-function drawCollections(){
- grid.replaceChildren();
- if(collectionProducts===null){const p=document.createElement('p');p.className='empty';p.textContent='Loading collections…';grid.append(p);return}
- for(const c of collections){
- const rows=collectionRows(c.id);
- const group=document.createElement('div');group.className='collection-group';
- const b=document.createElement('button');b.className='collection';b.type='button';
- const cover=coverFor(c,rows)||({"lingerie":"https://us.wolford.com/dw/image/v2/BKQM_PRD/on/demandware.static/-/Sites-master-catalog/default/dw6a566774/SS26/new/69964_7005_001_B2BL.jpg?sw=500&sh=667&q=100&strip=false","bodywear":"https://hanro.com/cdn/shop/files/HANRO_B_W_CottonSilk_LSLVPajama_074816_070101_010.jpg","home":"https://content.etro.com/Adaptations/560/UKAB000199KA518X0883_SF_01.jpg","scents":"https://content.etro.com/Adaptations/560/UGAA0005A5001T9994_SF_01.jpg","accessories":"https://us.wolford.com/dw/image/v2/BKQM_PRD/on/demandware.static/-/Sites-master-catalog/default/dw5e48a055/2023/18382_4004_100_001_B_X_B2BL.jpg?sw=500&sh=667&q=100&strip=false","solutions":"https://byebra.com/wp-content/uploads/2026/06/Ultra-Boost-Plungy-Bra-ULBOBR-Beige-1-768x1152.jpg"})[c.id]||'';if(cover)b.style.setProperty('--collection-cover','url('+JSON.stringify(cover)+')');
- const strong=document.createElement('strong'),span=document.createElement('span');strong.textContent=c.name;span.textContent='DISCOVER ↗';b.append(strong,span);
- b.onclick=()=>{window.location.href='/collections/?category='+encodeURIComponent(c.id)};group.append(b);
- const children=[...childDirectory.values()].filter(x=>x.parent===c.id);
- if(children.length){const links=document.createElement('div');links.className='collection-children';for(const child of children){const link=document.createElement('a');link.href='/collections/?category='+encodeURIComponent(child.id);link.textContent=child.name;links.append(link)}group.append(links)}
- grid.append(group)
- }
- if(!grid.children.length){const p=document.createElement('p');p.className='empty';p.textContent='New collections coming soon.';grid.append(p)}
+const grid = document.getElementById('grid');
+const catalog = window.glamCatalog;
+const languagePicker = document.getElementById('catalogLanguage');
+let collectionProducts = null;
+let catalogFailed = false;
+
+function validCollectionCover(v) {
+  return typeof v === 'string' &&
+    (/^\/(?:images\/catalog\/[a-zA-Z0-9._-]+|api\/product-image\/[a-f0-9-]{36}\.(?:jpg|png|webp|gif|avif))$/i.test(v) ||
+     /^https:\/\//.test(v));
 }
+
+function coverFor(category, rows) {
+  const urls = [category.image_url, ...rows.flatMap(p => [
+    p.image_url, ...(Array.isArray(p.images) ? p.images : []),
+    ...Object.values(p.color_gallery || {}).flat(), ...Object.values(p.color_images || {})
+  ])];
+  return urls.find(validCollectionCover) || '';
+}
+function drawCollections() {
+  if (collectionProducts === null) {
+    catalog.message(grid, catalogFailed ? 'unavailable' : 'loading');
+    return;
+  }
+  grid.replaceChildren();
+  const coming = catalog.comingSoon(grid);
+  for (const category of catalog.order(collections, collectionProducts, childDirectory)) {
+    const group = document.createElement('div');
+    group.className = 'collection-group';
+    group.dataset.category = category.id;
+    group.dataset.stock = category.state;
+    const link = document.createElement('a');
+    link.className = 'collection';
+    link.href = '/collections/?category=' + encodeURIComponent(category.id);
+    const name = document.createElement('strong');
+    name.textContent = catalog.label(category.id, category.name);
+    const action = document.createElement('span');
+    action.textContent = catalog.t(category.state === 'sold' ? 'sold' : 'discover');
+    link.append(name, action);
+    const cover = catalog.cover(category.id) || coverFor(category, collectionProducts.filter(p =>
+      catalog.matches(p, category.id, childDirectory)));
+    if (cover) link.style.setProperty('--collection-cover', 'url(' + JSON.stringify(cover) + ')');
+    group.append(link);
+    const children = [...childDirectory.values()].filter(child => child.parent === category.id);
+    if (children.length) {
+      const links = document.createElement('div');
+      links.className = 'collection-children';
+      for (const child of children) {
+        const anchor = document.createElement('a');
+        anchor.href = '/collections/?category=' + encodeURIComponent(child.id);
+        anchor.textContent = catalog.label(child.id, child.name);
+        links.append(anchor);
+      }
+      group.append(links);
+    }
+    if (category.state === 'empty') coming.inner.append(group);
+    else grid.append(group);
+  }
+  if (coming.inner.childElementCount) grid.append(coming.details);
+}
+
 const subSlug=v=>v.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const childDirectory=new Map(collections.flatMap(c=>c.items.map(name=>[c.id+'/'+subSlug(name),{id:c.id+'/'+subSlug(name),name,parent:c.id}])));
-drawCollections();
+function changeCatalogLanguage(lang, persist) {
+  const selected = ['en','sq','it'].includes(lang) ? lang : 'en';
+  document.documentElement.lang = selected;
+  languagePicker.value = selected;
+  languagePicker.setAttribute('aria-label',catalog.t('language'));
+  if (persist) try { localStorage.setItem('glam-language', selected); } catch {}
+  document.querySelectorAll('[data-catalog-text]').forEach(el => {
+    el.textContent = catalog.t(el.dataset.catalogText);
+  });
+  const current = new URLSearchParams(location.search).get('category');
+  if (current) openCollection(current, false);
+  drawCollections();
+}
+let savedLanguage;
+try { savedLanguage = localStorage.getItem('glam-language'); } catch {}
+changeCatalogLanguage(savedLanguage, false);
+languagePicker.addEventListener('change', () => changeCatalogLanguage(languagePicker.value, true));
 function applyDirectory(records){for(const r of records||[]){if(!r||!r.id||!r.name)continue;if(r.parent){childDirectory.set(r.id,r);continue}const existing=collections.find(c=>c.id===r.id);const entry={...r,tag:existing?.tag||'GLAM / COLLECTION',items:existing?.items||[]};if(existing)Object.assign(existing,entry);else collections.push(entry)}drawCollections()}
 function rootFor(category){const value=String(category||'');const root=childDirectory.get(value)?.parent||value.split('/')[0];return collections.some(c=>c.id===root)?root:'glam'}
 function nameFor(category){return childDirectory.get(category)?.name||collections.find(c=>c.id===category)?.name||collections.find(c=>c.id===rootFor(category))?.name||'GLAM Collection'}
-function openCollection(id){const c=collections.find(x=>x.id===id)||childDirectory.get(id);if(!c)return;document.getElementById('overview').hidden=true;const detail=document.getElementById('detail');detail.classList.add('open');const wallpaper=document.getElementById('collectionWallpaper');wallpaper.hidden=true;wallpaper.removeAttribute('src');if(validCollectionCover(c.image_url)){wallpaper.onerror=()=>{wallpaper.hidden=true};wallpaper.src=c.image_url;wallpaper.hidden=false}document.getElementById('detailTitle').textContent=c.name;document.getElementById('detailDescription').textContent=c.description;const sub=document.getElementById('subgrid');sub.replaceChildren();document.getElementById('inquire').href='https://wa.me/355694009617?text='+encodeURIComponent('Hello GLAM, I would like to enquire about the '+c.name+' collection.');window.glamRenderCollectionProducts?.(c.id);if(new URLSearchParams(location.search).get('category')!==c.id)history.pushState(null,'','?category='+encodeURIComponent(c.id));window.scrollTo(0,0)}
+function openCollection(id, resetBrand = true){const c=collections.find(x=>x.id===id)||childDirectory.get(id);if(!c)return;document.getElementById('overview').hidden=true;const detail=document.getElementById('detail');detail.classList.add('open');const wallpaper=document.getElementById('collectionWallpaper');wallpaper.hidden=true;wallpaper.removeAttribute('src');const cover=catalog.cover(c.id);if(cover||validCollectionCover(c.image_url)){wallpaper.onerror=()=>{wallpaper.hidden=true};if(cover)wallpaper.src=cover;else wallpaper.src=c.image_url;wallpaper.hidden=false}document.getElementById('detailTitle').textContent=catalog.label(c.id,c.name);document.getElementById('detailDescription').textContent=c.description;const sub=document.getElementById('subgrid');sub.replaceChildren();document.getElementById('inquire').href='https://wa.me/355694009617?text='+encodeURIComponent('Hello GLAM, I would like to enquire about the '+c.name+' collection.');window.glamRenderCollectionProducts?.(c.id,resetBrand);if(new URLSearchParams(location.search).get('category')!==c.id)history.pushState(null,'','?category='+encodeURIComponent(c.id));window.scrollTo(0,0)}
 function back(){document.getElementById('overview').hidden=false;document.getElementById('detail').classList.remove('open');history.replaceState(null,'',location.pathname);window.scrollTo(0,0)}
 document.getElementById('return').onclick=back;window.addEventListener('popstate',()=>{const id=new URLSearchParams(location.search).get('category');if(id)openCollection(id);else back()});const id=new URLSearchParams(location.search).get('category');if(id)openCollection(id);
 </script><script id="glam-collection-products-js">
@@ -93,7 +150,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   const detail=document.getElementById('detail');
   const box=document.createElement('section');
   box.id='collectionProducts';
-  const heading=document.createElement('h2');heading.textContent='Explore the edit';heading.className='glam-catalog-heading';
+  const heading=document.createElement('h2');heading.dataset.catalogText='edit';heading.textContent=catalog.t('edit');heading.className='glam-catalog-heading';
   const controls=document.createElement('div');controls.className='glam-product-controls';const count=document.createElement('span');count.className='glam-product-count';const brandSelect=document.createElement('select');brandSelect.setAttribute('aria-label','Filter products by brand');controls.append(count,brandSelect);const grid=document.createElement('div');grid.className='product-grid';
   const sub=document.getElementById('subgrid');sub.className='subgrid subfilters';
   const search=document.createElement('input');search.type='search';search.className='glam-collection-search';search.placeholder='Search this collection…';search.setAttribute('aria-label','Search products in this collection');search.autocomplete='off';
@@ -132,34 +189,31 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   }
   function colorPhotosFor(p,color){const norm=v=>String(v).trim().toLowerCase();const values=Object.entries(p.color_gallery||{}).filter(([k])=>norm(k)===norm(color)).flatMap(([,v])=>photoUrls(v));return [...new Set([...values,...Object.entries(p.color_images||{}).filter(([k])=>norm(k)===norm(color)).flatMap(([,v])=>photoUrls(v))])]}
   function basePhotos(p){return [...new Set([...photoUrls(p.images),...photoUrls(p.image_url),...Object.values(p.color_gallery||{}).flatMap(photoUrls),...Object.values(p.color_images||{}).flatMap(photoUrls)])]}
-  function productOutOfStock(p){
-    if(p.catalog_status==='sold_out'||p.availability==='out_of_stock')return true;
-    const colors=[...new Set(String(p.colors||'').split(',').map(v=>v.trim()).filter(Boolean))];
-    const sizes=[...new Set(String(p.sizes||'').split(',').map(v=>v.trim()).filter(Boolean))];
-    if(!colors.length&&!sizes.length)return false;
-    const variants=p.variant_stock||{};
-    return (colors.length?colors:['']).every(color=>(sizes.length?sizes:['One size']).every(size=>variants[JSON.stringify([color,size])]==='out_of_stock'));
-  }
+  const productOutOfStock = catalog.isSoldOut;
   function render(id,resetBrand=true){
     if(active!==id){activeSub='';activeType='';search.value='';brandSelect.value=''}else if(resetBrand){brandSelect.value=''}
     active=id;grid.replaceChildren();
-    const all=products.filter(p=>['published','sold_out'].includes(p.catalog_status)&&(childDirectory.has(id)?String(p.category||'')===id:rootFor(p.category)===id));
+    brandSelect.setAttribute('aria-label',catalog.t('filterBrand'));
+    search.placeholder=catalog.t('search');
+    search.setAttribute('aria-label',catalog.t('search'));
+    reset.textContent=catalog.t('reset');
+    const all=products.filter(p=>catalog.matches(p,id,childDirectory));
     const collection=collections.find(c=>c.id===id);
     const slug=v=>v.toLowerCase().replace(/&/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
     const items=[...childDirectory.values()].filter(c=>c.parent===id);
     sub.replaceChildren();sub.hidden=items.length===0;
-    for(const [label,value] of [['All collections',''],...items.map(x=>[x.name,x.id])]){
+    for(const [label,value] of [[catalog.t('all'), ''],...items.map(x=>[catalog.label(x.id,x.name),x.id])]){
       const button=document.createElement('button');button.type='button';button.className='subitem'+(activeSub===value?' selected':'');button.textContent=label;
-      const total=all.filter(p=>!value||String(p.category||'')===value).length;
+      const total=all.filter(p=>!value||catalog.matches(p,value,childDirectory)).length;
       const number=document.createElement('span');number.className='sub-count';number.textContent=String(total);button.append(number);
       button.setAttribute('aria-pressed',String(activeSub===value));
       button.onclick=()=>{activeSub=value;activeType='';render(id,false)};sub.append(button);
     }
-    const categoryScoped=all.filter(p=>!activeSub||String(p.category||'')===activeSub);
+    const categoryScoped=all.filter(p=>!activeSub||catalog.matches(p,activeSub,childDirectory));
     const types=[...new Set(categoryScoped.map(typeFor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     if(activeType&&!types.includes(activeType))activeType='';
     typeRow.replaceChildren();typeRow.hidden=!types.length;
-    for(const [label,value] of [['All',''],...types.map(t=>[typeLabel(t),t])]){
+    for(const [label,value] of [[catalog.t('all'),''],...types.map(t=>[typeLabel(t),t])]){
       const button=document.createElement('button');button.type='button';button.className='subitem'+(activeType===value?' selected':'');button.textContent=label;button.setAttribute('aria-pressed',String(activeType===value));
       const number=document.createElement('span');number.className='sub-count';number.textContent=String(categoryScoped.filter(p=>!value||typeFor(p)===value).length);button.append(number);
       button.onclick=()=>{activeType=value;render(id,false)};typeRow.append(button);
@@ -168,28 +222,28 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     const brands=[...new Set(scoped.map(p=>p.brand).filter(Boolean))].sort();
     const previous=brandSelect.value;
     brandSelect.replaceChildren();
-    const option=document.createElement('option');option.value='';option.textContent='All brands';brandSelect.append(option);
+    const option=document.createElement('option');option.value='';option.textContent=catalog.t('brands');brandSelect.append(option);
     for(const brand of brands){const opt=document.createElement('option');opt.value=brand;opt.textContent=brand;brandSelect.append(opt)}
     if(brands.includes(previous)&&!resetBrand)brandSelect.value=previous;brandSelect.hidden=brands.length<2&&!brandSelect.value;reset.hidden=!(search.value.trim()||activeSub||activeType||brandSelect.value);
     const matches=scoped.filter(p=>(!brandSelect.value||p.brand===brandSelect.value)&&searchMatches(p,search.value)).sort((a,b)=>Number(productOutOfStock(a))-Number(productOutOfStock(b)));
-    count.textContent=matches.length+' '+(matches.length===1?'piece':'pieces');
-    if(!matches.length){const p=document.createElement('p');p.className='empty';p.textContent=loadFailed?'Catalog temporarily unavailable. Please refresh.':!loaded?'Loading products…':search.value.trim()||activeType||activeSub||brandSelect.value?'No matching products. Try a different search or filter.':'No products currently listed in this collection.';grid.append(p);return}
+    count.textContent=matches.length+' '+catalog.t(matches.length===1?'piece':'pieces');
+    if(!matches.length){const p=document.createElement('p');p.className='empty';p.textContent=catalog.t(loadFailed?'unavailable':!loaded?'loadingProducts':search.value.trim()||activeType||activeSub||brandSelect.value?'noMatches':'noProducts');grid.append(p);return}
     for(const p of matches){
       const card=document.createElement('article');card.className='product-card';
       const colors=productColors(p),base=basePhotos(p);let selected=0,start=null,suppressClick=false;
-      const media=document.createElement('button');media.type='button';media.className='glam-card-media';media.setAttribute('aria-label','View details for '+(p.name||'product'));
-      const img=document.createElement('img');img.alt=p.name||'Product';img.loading='lazy';img.draggable=false;
-      const placeholder=document.createElement('span');placeholder.className='glam-card-placeholder';placeholder.textContent='Photo unavailable';placeholder.hidden=true;
+      const media=document.createElement('button');media.type='button';media.className='glam-card-media';media.setAttribute('aria-label',catalog.t('details')+' '+(p.name||'product'));
+      const img=document.createElement('img');img.alt=p.name||catalog.t('product');img.loading='lazy';img.draggable=false;
+      const placeholder=document.createElement('span');placeholder.className='glam-card-placeholder';placeholder.textContent=catalog.t('unavailablePhoto');placeholder.hidden=true;
       const note=document.createElement('span');note.className='glam-card-color-note';note.hidden=true;
       media.append(img,placeholder,note);card.append(media);
       const chooser=document.createElement('div');chooser.className='glam-card-variants';
-      const swatches=document.createElement('div');swatches.className='glam-card-swatches';swatches.setAttribute('aria-label','Product colors');
+      const swatches=document.createElement('div');swatches.className='glam-card-swatches';swatches.setAttribute('aria-label',catalog.t('productColors'));
       const label=document.createElement('span');label.className='glam-card-color-label';label.setAttribute('aria-live','polite');
       function photoFor(color){return colorPhotosFor(p,color)[0]||(colors.length<=1?base[0]:undefined)}
-      function selectColor(i){selected=colors.length?(i+colors.length)%colors.length:0;const color=colors[selected]||'';const assigned=photoFor(color);const url=assigned||base[0];img.hidden=!url;placeholder.hidden=!!url;if(url){img.src=url;img.alt=assigned&&color?(p.name||'Product')+' — '+color:(p.name||'Product')}else img.removeAttribute('src');note.hidden=!!assigned||colors.length<2;note.textContent='Photo for this color not assigned';label.textContent=colors.length?colors.length+' '+(colors.length===1?'color':'colors')+' · '+color:'';for(const [j,swatch] of Array.from(swatches.children).entries())swatch.setAttribute('aria-pressed',String(j===selected))}
+      function selectColor(i){selected=colors.length?(i+colors.length)%colors.length:0;const color=colors[selected]||'';const assigned=photoFor(color);const url=assigned||base[0];img.hidden=!url;placeholder.hidden=!!url;if(url){img.src=url;img.alt=assigned&&color?(p.name||catalog.t('product'))+' — '+color:(p.name||catalog.t('product'))}else img.removeAttribute('src');note.hidden=!!assigned||colors.length<2;note.textContent='Photo for this color not assigned';label.textContent=colors.length?colors.length+' '+(colors.length===1?'color':'colors')+' · '+color:'';for(const [j,swatch] of Array.from(swatches.children).entries())swatch.setAttribute('aria-pressed',String(j===selected))}
       img.onerror=()=>{img.hidden=true;placeholder.hidden=false};img.onload=()=>{img.hidden=false;placeholder.hidden=true};
       for(const [i,color] of colors.entries()){
-        const swatch=document.createElement('button');swatch.type='button';swatch.className='glam-card-swatch';swatch.title=color;swatch.setAttribute('aria-label','Preview '+color);
+        const swatch=document.createElement('button');swatch.type='button';swatch.className='glam-card-swatch';swatch.title=color;swatch.setAttribute('aria-label',catalog.t('preview')+' '+color);
         const shade=swatchColor(p,color);
         if(shade){const fill=document.createElement('span');fill.className='glam-swatch-fill';fill.style.background=shade;fill.setAttribute('aria-hidden','true');swatch.append(fill)}
         else{swatch.classList.add('glam-swatch-text');swatch.textContent=color}
@@ -204,23 +258,23 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
       media.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.preventDefault();return}showDetails(p,colors[selected])});
       card.addEventListener('click',e=>{if(!e.target.closest('button,a,.glam-card-variants'))showDetails(p,colors[selected])});
       const info=document.createElement('div');info.className='info';
-      const brand=document.createElement('small');brand.textContent=(p.brand||'GLAM')+(p.reference_only?' · Manufacturer reference':'');
-      const name=document.createElement('strong');name.textContent=p.name||'Product';
+      const brand=document.createElement('small');brand.textContent=(p.brand||'GLAM')+(p.reference_only?' · '+catalog.t('reference'):'');
+      const name=document.createElement('strong');name.textContent=p.name||catalog.t('product');
       const price=document.createElement('p');price.textContent=(p.currency==='EUR'?'€':p.currency==='USD'?'$':'')+(p.price??'')+' '+(p.currency||'');
       info.append(brand,name,price);
-      if(p.catalog_status==='sold_out'){const sold=document.createElement('p');sold.textContent='Sold out';info.append(sold)}
-      if(p.source_url){const link=document.createElement('a');link.href=p.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Manufacturer details';info.append(link)}
+      if(productOutOfStock(p)){const sold=document.createElement('p');sold.textContent=catalog.t('sold');info.append(sold)}
+      if(p.source_url){const link=document.createElement('a');link.href=p.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=catalog.t('manufacturer');info.append(link)}
       card.append(info);grid.append(card);
     }
   }
   function showDetails(p,initialColor){
     let dialog=document.getElementById('glamProductDialog');
     if(!dialog){
-      dialog=document.createElement('dialog');dialog.id='glamProductDialog';dialog.setAttribute('aria-label','Product information');document.body.appendChild(dialog);
+      dialog=document.createElement('dialog');dialog.id='glamProductDialog';dialog.setAttribute('aria-label',catalog.t('productInfo'));document.body.appendChild(dialog);
       dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
     }
     dialog.replaceChildren();
-    const close=document.createElement('button');close.type='button';close.className='glam-detail-close';close.textContent='×';close.setAttribute('aria-label','Close product information');close.addEventListener('click',()=>dialog.close());dialog.appendChild(close);
+    const close=document.createElement('button');close.type='button';close.className='glam-detail-close';close.textContent='×';close.setAttribute('aria-label',catalog.t('closeInfo'));close.addEventListener('click',()=>dialog.close());dialog.appendChild(close);
     const wrap=document.createElement('div');wrap.className='glam-detail-layout';
     const colors=productColors(p);
     const sizes=String(p.sizes||'').split(',').map(v=>v.trim()).filter(Boolean);
@@ -230,12 +284,12 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     const imageList=unique([...urls(p.images),...urls(p.image_url),...Object.values(colorGallery).flatMap(urls),...Object.values(colorPhotos).flatMap(urls)]);
     let selectedColor=colors.includes(initialColor)?initialColor:colors[0]||'',selectedSize='';
     const gallery=document.createElement('div');gallery.className='glam-detail-gallery';
-    const photo=document.createElement('img');photo.className='glam-detail-photo';photo.alt=p.name||'Product';
-    const thumbs=document.createElement('div');thumbs.className='glam-swipe-dots';thumbs.setAttribute('aria-label','Product photos');
+    const photo=document.createElement('img');photo.className='glam-detail-photo';photo.alt=p.name||catalog.t('product');
+    const thumbs=document.createElement('div');thumbs.className='glam-swipe-dots';thumbs.setAttribute('aria-label',catalog.t('photos'));
     gallery.append(photo,thumbs);
     let list=[],index=0,startX=0,startY=0,pointer=null;
     function show(i){if(!list.length){photo.hidden=true;return}index=Math.max(0,Math.min(list.length-1,i));photo.hidden=false;photo.src=list[index];Array.from(thumbs.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(index===j)))}
-    photo.tabIndex=0;photo.draggable=false;photo.setAttribute('aria-label','Product image. Swipe or use left and right arrow keys to browse photos.');
+    photo.tabIndex=0;photo.draggable=false;photo.setAttribute('aria-label',catalog.t('browsePhotos'));
     photo.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;pointer=e.pointerId;startX=e.clientX;startY=e.clientY;photo.setPointerCapture(pointer)});
     photo.addEventListener('pointerup',e=>{if(pointer!==e.pointerId)return;pointer=null;const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.3)show(index+(dx<0?1:-1))});
     photo.addEventListener('pointercancel',()=>{pointer=null});
@@ -243,14 +297,14 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     function changePhoto(){
       const preferred=colorPhotosFor(p,selectedColor);
       list=preferred.length?preferred:imageList;thumbs.replaceChildren();
-      list.forEach((url,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','View photo '+(i+1));b.onclick=()=>show(i);thumbs.append(b)});
+      list.forEach((url,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',catalog.t('viewPhoto')+' '+(i+1));b.onclick=()=>show(i);thumbs.append(b)});
       thumbs.hidden=list.length<2;show(0);
     }
     changePhoto();wrap.appendChild(gallery);
     const info=document.createElement('div');info.className='glam-detail-info';
     function add(tag,value,className){if(value===undefined||value===null||value==='')return;const el=document.createElement(tag);el.textContent=String(value);if(className)el.className=className;info.appendChild(el)}
-    add('small',(p.brand||'GLAM')+(p.reference_only?' · Manufacturer reference':''),'glam-detail-brand');
-    add('h2',p.name||'Product');
+    add('small',(p.brand||'GLAM')+(p.reference_only?' · '+catalog.t('reference'):''),'glam-detail-brand');
+    add('h2',p.name||catalog.t('product'));
     if(p.price!==undefined&&p.price!=='')add('strong',(p.currency==='EUR'?'€':p.currency==='USD'?'$':'')+p.price+' '+(p.currency||''),'glam-detail-price');
     function detailRows(title,values,care=false){
       const parts=values.flatMap(v=>Array.isArray(v)?v:[v]).filter(v=>v!=null&&String(v).trim()).flatMap(v=>String(v).split(/\s*[•\n;]+\s*|\s+\/\s+/)).map(v=>v.trim()).filter(Boolean);
@@ -274,7 +328,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
         const text=document.createElement('span');text.textContent=value;row.append(icon,text);section.append(row);
       }info.append(section);
     }
-    detailRows('Description',[p.description]);
+    detailRows(catalog.t('description'),[p.description]);
 
     if(colors.length||sizes.length){
       const selector=document.createElement('section');selector.className='glam-variant-selector';
@@ -293,40 +347,54 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
         sizeRow.replaceChildren();
         for(const size of availableSizes){
           const available=variantAvailable(selectedColor,size);
-          const button=document.createElement('button');button.type='button';button.className='glam-size-option';button.textContent=size;
+          const button=document.createElement('button');button.type='button';button.className='glam-size-option';button.textContent=size==='One size'?catalog.t('oneSize'):size;
           button.disabled=!available;button.setAttribute('aria-pressed',String(available&&selectedSize===size));
-          button.setAttribute('aria-label',size+(available?' — available':' — out of stock'));
-          button.title=available?size:size+' — Out of stock';
+          button.setAttribute('aria-label',button.textContent+' — '+catalog.t(available?'available':'sold'));
+          button.title=available?button.textContent:button.textContent+' — '+catalog.t('sold');
           button.onclick=()=>{if(available){selectedSize=size;updateStock()}};sizeRow.append(button);
         }
         const availableCount=availableSizes.filter(size=>variantAvailable(selectedColor,size)).length;
         stockMessage.replaceChildren();
         const message=document.createElement('span');
-        message.textContent=availableCount?(selectedSize?'Selected: '+selectedSize:'Select an available size'):(p.catalog_status==='sold_out'||p.availability==='out_of_stock'?'Out of stock':'Out of stock in this color');
+        message.textContent=availableCount?(selectedSize?catalog.t('selected')+': '+(selectedSize==='One size'?catalog.t('oneSize'):selectedSize):catalog.t('selectSize')):(p.catalog_status==='sold_out'||p.availability==='out_of_stock'?catalog.t('sold'):catalog.t('soldColor'));
         stockMessage.append(message);
         if(availableCount&&availableCount<availableSizes.length){
-          const legend=document.createElement('span');legend.className='glam-stock-legend';legend.textContent='Slashed sizes are out of stock';stockMessage.append(legend);
+          const legend=document.createElement('span');legend.className='glam-stock-legend';legend.textContent=catalog.t('sizeLegend');stockMessage.append(legend);
         }
       }
       if(colors.length){
-        const heading=document.createElement('p');heading.textContent='Color';selector.append(heading);
+        const heading=document.createElement('p');heading.textContent=catalog.t('color');selector.append(heading);
         for(const color of colors){const button=document.createElement('button');button.type='button';button.textContent=color;button.style.cssText='margin:4px;padding:8px 12px;border:1px solid #88757a';button.onclick=()=>{selectedColor=color;selectedSize='';changePhoto();for(const b of colorRow.children)b.setAttribute('aria-pressed',String(b===button));updateStock()};button.setAttribute('aria-pressed',String(color===selectedColor));colorRow.append(button)}
         selector.append(colorRow);
       }
-      const sizeHeading=document.createElement('p');sizeHeading.textContent='Size / availability';selector.append(sizeHeading,sizeRow,stockMessage);info.append(selector);updateStock();
+      const sizeHeading=document.createElement('p');sizeHeading.textContent=catalog.t('size');selector.append(sizeHeading,sizeRow,stockMessage);info.append(selector);updateStock();
     }
-    const fields=[['Collection',nameFor(p.category)],['SKU',p.sku],['Availability',p.availability]];
+    const fields=[[catalog.t('collection'),nameFor(p.category)],['SKU',p.sku],[catalog.t('availability'),p.availability==='in_stock'?catalog.t('available'):p.availability==='out_of_stock'?catalog.t('sold'):p.availability]];
     for(const field of fields){let value=field[1];if(Array.isArray(value))value=value.join(', ');if(value)add('p',field[0]+': '+value,'glam-detail-field')}
-    if(p.materials||p.care){const h=document.createElement('h3');h.className='glam-material-title';h.textContent='Material & Care';info.append(h);add('p',p.materials,'glam-detail-field');detailRows('Care instructions',[p.care],true)}
-    if(p.reference_only)add('p','Manufacturer reference only. Availability at GLAM has not been confirmed.','glam-detail-note');
-    if(p.source_url){const a=document.createElement('a');a.href=p.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Manufacturer details ↗';info.appendChild(a)}
-    const enquire=document.createElement('a');enquire.className='glam-detail-enquire';enquire.href='https://wa.me/355694009617?text='+encodeURIComponent('Hello GLAM, I would like information about '+(p.brand||'')+' '+(p.name||'')+' (SKU '+(p.sku||'')+').');enquire.target='_blank';enquire.rel='noopener noreferrer';enquire.textContent='Ask GLAM about this product ↗';info.appendChild(enquire);
+    if(p.materials||p.care){const h=document.createElement('h3');h.className='glam-material-title';h.textContent=catalog.t('materials');info.append(h);add('p',p.materials,'glam-detail-field');detailRows(catalog.t('care'),[p.care],true)}
+    if(p.reference_only)add('p',catalog.t('referenceOnly'),'glam-detail-note');
+    if(p.source_url){const a=document.createElement('a');a.href=p.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=catalog.t('manufacturer')+' ↗';info.appendChild(a)}
+    const enquire=document.createElement('a');enquire.className='glam-detail-enquire';enquire.href='https://wa.me/355694009617?text='+encodeURIComponent('Hello GLAM, I would like information about '+(p.brand||'')+' '+(p.name||'')+' (SKU '+(p.sku||'')+').');enquire.target='_blank';enquire.rel='noopener noreferrer';enquire.textContent=catalog.t('askProduct');info.appendChild(enquire);
     wrap.appendChild(info);dialog.appendChild(wrap);dialog.showModal();
   }
   window.glamRenderCollectionProducts=render;
   const initial=new URLSearchParams(location.search).get('category');
   if(initial){render(initial);const section=document.getElementById('detail');if(section&&!section.classList.contains('open')){const collection=typeof collections!=='undefined'&&collections.find(c=>c.id===initial);if(collection){document.getElementById('overview').hidden=true;section.classList.add('open');document.getElementById('detailTitle').textContent=collection.name;document.getElementById('detailDescription').textContent=collection.description;const sub=document.getElementById('subgrid');sub.replaceChildren()}}}
-  fetch('/api/catalog',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('API unavailable');return r.json()}).then(d=>{if(Array.isArray(d.products)){products=d.products.filter(p=>['published','sold_out'].includes(p.catalog_status));collectionProducts=products;applyDirectory(d.categories);loaded=true;const selected=new URLSearchParams(location.search).get('category');if(selected&&(collections.some(c=>c.id===selected)||childDirectory.has(selected)))openCollection(selected);else if(selected){back()}else if(active)render(active,false)}}).catch(()=>{loadFailed=true;const overviewGrid=document.getElementById('grid');overviewGrid.replaceChildren();const message=document.createElement('p');message.className='empty';message.textContent='Collections temporarily unavailable. Please refresh.';overviewGrid.append(message);if(active)render(active,false)});
+  catalog.load().then(data => {
+    products = data.products;
+    collectionProducts = products;
+    loaded = true;
+    applyDirectory(data.categories);
+    const selected = new URLSearchParams(location.search).get('category');
+    if (selected && (collections.some(c => c.id === selected) || childDirectory.has(selected))) openCollection(selected);
+    else if (selected) back();
+    else if (active) render(active, false);
+  }).catch(() => {
+    loadFailed = true;
+    catalogFailed = true;
+    drawCollections();
+    if (active) render(active, false);
+  });
 })();
 </script><style id="glam-ai-shared-css">.glam-ai-launch{position:fixed;right:22px;bottom:22px;z-index:8000;width:52px;height:52px;border:1px solid rgba(215,181,180,.42);border-radius:50%;background:#282225;color:#f5dfdb;font:900 25px/1 Georgia,serif;letter-spacing:-.08em;box-shadow:0 8px 28px #0003;cursor:pointer;transition:transform .2s,background .2s}.glam-ai-launch:hover{transform:translateY(-3px);background:#44373b}.glam-ai-panel{position:fixed;z-index:8001;right:22px;bottom:85px;width:min(370px,calc(100vw - 28px));height:min(530px,calc(100dvh - 110px));display:flex;flex-direction:column;background:#faf6f3;color:#292326;border:1px solid #e5d9d3;box-shadow:0 16px 65px #0004;font-family:'DM Sans',Arial,sans-serif}.glam-ai-panel[hidden]{display:none}.glam-ai-head{display:flex;align-items:center;justify-content:space-between;padding:19px 21px;border-bottom:1px solid #e7ded8}.glam-ai-name{font:900 24px Georgia,serif;letter-spacing:-.08em}.glam-ai-sub{font:400 9px 'DM Sans',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8c7b79}.glam-ai-close{border:0;background:transparent;color:inherit;font-size:23px;cursor:pointer}.glam-ai-messages{flex:1;overflow-y:auto;padding:21px;display:flex;flex-direction:column;gap:13px}.glam-ai-bubble{font-size:12px;line-height:1.65;max-width:91%;white-space:pre-wrap;overflow-wrap:anywhere}.glam-ai-bubble.bot{align-self:flex-start;color:#554a49}.glam-ai-bubble.user{align-self:flex-end;background:#eee5e1;padding:11px 13px}.glam-ai-quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 12px}.glam-ai-quick button{background:none;border:1px solid #d9c9c3;padding:8px 10px;color:#665451;font-size:10px;cursor:pointer}.glam-ai-form{display:flex;gap:9px;padding:14px 17px;border-top:1px solid #e7ded8}.glam-ai-input{min-width:0;flex:1;background:transparent;border:0;outline:0;font:12px 'DM Sans',sans-serif;color:#292326}.glam-ai-send{background:transparent;border:0;font-size:20px;color:#5d4d4c;cursor:pointer}.glam-ai-foot{padding:0 17px 12px;text-align:center;font-size:9px;color:#8d807d}.glam-ai-foot a{text-decoration:underline;color:inherit}@media(max-width:550px){.glam-ai-launch{right:16px;bottom:17px}.glam-ai-panel{right:10px;bottom:80px;width:calc(100vw - 20px);height:min(510px,calc(100dvh - 98px))}}
 
