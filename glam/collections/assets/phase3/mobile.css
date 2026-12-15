@@ -113,8 +113,9 @@
 
 .contact-section .phase2-contact {
   order: -1;
-  min-height: clamp(245px, 77vw, 500px);
-  aspect-ratio: 4 / 5;
+  height: 76px;
+  min-height: 76px;
+  aspect-ratio: auto;
   width: 100%;
   background: #120e0f !important;
 }
@@ -129,8 +130,8 @@
   z-index: 1;
   justify-items: center;
   place-content: center;
-  gap: clamp(18px, 4vw, 30px);
-  padding: clamp(15px, 5vw, 36px);
+  gap: 3px;
+  padding: 3px 8px;
   color: #f3e8df;
   text-align: center;
   text-shadow: 0 1px 12px #100b0b;
@@ -138,11 +139,11 @@
 
 .phase3-contact-overlay .glam-wordmark {
   color: inherit;
-  gap: .3rem;
+  gap: 2px;
 }
 
 .phase3-contact-overlay .glam-wordmark strong {
-  font-size: clamp(54px, 16vw, 96px);
+  font-size: 19px;
 }
 
 .phase3-contact-overlay .glam-wordmark small {
@@ -152,7 +153,7 @@
 .contact-section .phase3-contact-overlay h2 {
   margin: 0;
   color: inherit;
-  font-size: clamp(24px, 7vw, 49px);
+  font-size: 12px;
   font-style: italic;
   letter-spacing: .01em;
   line-height: 1.1;
@@ -197,10 +198,6 @@
 @media (min-width: 651px) {
   #collections .collection-card:not(:is([data-filter="lingerie"], [data-filter="bodywear"])) {
     grid-column: auto;
-  }
-
-  .contact-section .phase2-contact {
-    aspect-ratio: 16 / 9;
   }
 }
 
