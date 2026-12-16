@@ -1105,6 +1105,23 @@ window.PERSONAL_HUB_DATA = {
         "Editor",
         "Private"
       ]
+    },
+    {
+      "id": "idea-studio",
+      "title": "Idea Studio",
+      "url": "https://feature-idea-studio-favicon.idea-studio-preview-bje.pages.dev/",
+      "description": "Capture, organize and track ideas, projects and tasks in your private workspace.",
+      "category": "workspaces",
+      "type": "My website",
+      "symbol": "IS",
+      "accent": "blue",
+      "logo": "/icons/idea-studio.svg",
+      "tags": [
+        "Ideas",
+        "Projects",
+        "Idea Studio",
+        "Workspace"
+      ]
     }
   ]
 };
