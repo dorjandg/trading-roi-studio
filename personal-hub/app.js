@@ -55,7 +55,7 @@
     const url = escapeHTML(link.url);
     return '<article class="'+(featured?"featured-card":"link-card")+' accent-'+safeColor(link.accent)+'">'+
       '<a class="card-main-link" href="'+url+'" target="_blank" rel="noopener noreferrer" data-open-id="'+escapeHTML(link.id)+'" aria-label="Open '+escapeHTML(link.title)+' in a new tab"></a>'+
-      '<div class="card-header"><span class="card-logo" aria-hidden="true">'+escapeHTML(link.symbol||link.title[0])+'</span>'+
+      '<div class="card-header"><span class="card-logo" aria-hidden="true">'+(link.logo?'<img src="'+escapeHTML(link.logo)+'" alt="">':escapeHTML(link.symbol||link.title[0]))+'</span>'+
       '<div class="card-actions"><button type="button" class="card-action '+(favorite?"favorite":"")+'" data-fav="'+escapeHTML(link.id)+'" aria-label="'+(favorite?"Remove ":"Add ")+escapeHTML(link.title)+(favorite?" from":" to")+' favorites" title="'+(favorite?"Remove favorite":"Add to favorites")+'">'+svg("star")+'</button></div></div>'+
       '<div class="card-title">'+escapeHTML(link.title)+'</div><p class="card-desc">'+escapeHTML(link.description)+'</p>'+
       '<div class="card-foot"><span class="type-pill">'+escapeHTML(link.type||categoryName(link.category))+'</span>'+
@@ -114,7 +114,7 @@
   function shortcut(link) {
     if (!link) return "";
     return '<a class="shortcut-card accent-'+safeColor(link.accent)+'" href="'+escapeHTML(link.url)+'" target="_blank" rel="noopener noreferrer" data-open-id="'+escapeHTML(link.id)+'" aria-label="Open '+escapeHTML(link.title)+' in a new tab">'+
-      '<span class="shortcut-logo">'+escapeHTML(link.symbol||link.title[0])+'</span>'+
+      '<span class="shortcut-logo">'+(link.logo?'<img src="'+escapeHTML(link.logo)+'" alt="">':escapeHTML(link.symbol||link.title[0]))+'</span>'+
       '<span class="shortcut-copy"><strong>'+escapeHTML(link.title)+'</strong><small>'+escapeHTML(link.type||categoryName(link.category))+'</small></span>'+
       '<span class="shortcut-arrow" aria-hidden="true">'+svg("external")+'</span></a>';
   }
