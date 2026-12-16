@@ -344,3 +344,10 @@ body.light .side-link.active{color:#4654ba}.light .featured-card:before{opacity:
 .website-category-row .collection-card h3{font-size:12px;overflow-wrap:anywhere;margin:0}
 .website-category-row .collection-card p{display:none}
 @media(max-width:690px){.website-category-row{gap:5px}.website-category-row .collection-card{min-height:78px;padding:7px 2px}.website-category-row .collection-card h3{font-size:10px}.website-category-row .collection-count{font-size:9px}.website-category-row .collection-icon{width:27px;height:27px}}
+
+
+/* Site-specific image logos for cards, shortcuts and search suggestions. */
+.card-logo img,.shortcut-logo img,.suggestion-icon img{display:block;width:100%;height:100%;object-fit:contain;border-radius:inherit}
+
+/* Preserve Idea Studio image padding without changing Calculator marks. */
+.card-logo:has(img[src="/icons/idea-studio.svg"]),.shortcut-logo:has(img[src="/icons/idea-studio.svg"]){padding:4px;box-sizing:border-box;overflow:hidden;}

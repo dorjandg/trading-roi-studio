@@ -45,6 +45,14 @@
   function categoryName(id) { return byCategory.get(id)?.name || "Other"; }
   function categoryCount(id) { return links.filter(l => l.category===id).length; }
   function safeColor(color) { return /^(blue|purple|green|emerald|red)$/.test(color) ? color : "blue"; }
+  function logoMarkup(link, className) {
+    const rawLogo = link.logoUrl || link.logo;
+    const logoUrl = typeof rawLogo === "string" && /^\/(?!\/)/.test(rawLogo) ? rawLogo : "";
+    const mark = logoUrl
+      ? '<img src="' + escapeHTML(logoUrl) + '" alt="" loading="lazy" decoding="async">'
+      : escapeHTML(link.symbol || link.title[0]);
+    return '<span class="' + className + '" aria-hidden="true">' + mark + '</span>';
+  }
   function catButton(cat) {
     return '<button class="collection-card" type="button" data-category="'+escapeHTML(cat.id)+'">'+
       '<div class="collection-head"><span class="collection-icon">'+svg(cat.icon)+'</span><span class="collection-count">'+categoryCount(cat.id)+' links</span></div>'+
@@ -55,7 +63,7 @@
     const url = escapeHTML(link.url);
     return '<article class="'+(featured?"featured-card":"link-card")+' accent-'+safeColor(link.accent)+'">'+
       '<a class="card-main-link" href="'+url+'" target="_blank" rel="noopener noreferrer" data-open-id="'+escapeHTML(link.id)+'" aria-label="Open '+escapeHTML(link.title)+' in a new tab"></a>'+
-      '<div class="card-header"><span class="card-logo" aria-hidden="true">'+escapeHTML(link.symbol||link.title[0])+'</span>'+
+      '<div class="card-header">'+logoMarkup(link,"card-logo")+
       '<div class="card-actions"><button type="button" class="card-action '+(favorite?"favorite":"")+'" data-fav="'+escapeHTML(link.id)+'" aria-label="'+(favorite?"Remove ":"Add ")+escapeHTML(link.title)+(favorite?" from":" to")+' favorites" title="'+(favorite?"Remove favorite":"Add to favorites")+'">'+svg("star")+'</button></div></div>'+
       '<div class="card-title">'+escapeHTML(link.title)+'</div><p class="card-desc">'+escapeHTML(link.description)+'</p>'+
       '<div class="card-foot"><span class="type-pill">'+escapeHTML(link.type||categoryName(link.category))+'</span>'+
@@ -104,7 +112,7 @@
     const matched=searchResults(q).slice(0,5);
     const matchedCats=categories.filter(cat=>cat.name.toLowerCase().includes(q.toLowerCase())).slice(0,2);
     let html='<div class="suggest-label">'+(matched.length?"MATCHING LINKS":"NO MATCHING LINKS")+'</div>';
-    html+=matched.map(l=>'<button class="suggestion" type="button" data-suggest="'+escapeHTML(l.id)+'"><span class="suggestion-icon">'+escapeHTML(l.symbol||"•")+'</span><span><strong>'+escapeHTML(l.title)+'</strong><small>'+escapeHTML(categoryName(l.category))+'</small></span></button>').join("");
+    html+=matched.map(l=>'<button class="suggestion" type="button" data-suggest="'+escapeHTML(l.id)+'">'+logoMarkup(l,"suggestion-icon")+'<span><strong>'+escapeHTML(l.title)+'</strong><small>'+escapeHTML(categoryName(l.category))+'</small></span></button>').join("");
     if(matchedCats.length){
       html+='<div class="suggest-label">COLLECTIONS</div>'+matchedCats.map(c=>'<button class="suggestion" type="button" data-category="'+escapeHTML(c.id)+'"><span class="suggestion-icon">'+svg(c.icon)+'</span><span><strong>'+escapeHTML(c.name)+'</strong><small>Browse this collection</small></span></button>').join("");
     }
@@ -114,7 +122,7 @@
   function shortcut(link) {
     if (!link) return "";
     return '<a class="shortcut-card accent-'+safeColor(link.accent)+'" href="'+escapeHTML(link.url)+'" target="_blank" rel="noopener noreferrer" data-open-id="'+escapeHTML(link.id)+'" aria-label="Open '+escapeHTML(link.title)+' in a new tab">'+
-      '<span class="shortcut-logo">'+escapeHTML(link.symbol||link.title[0])+'</span>'+
+      logoMarkup(link,"shortcut-logo")+
       '<span class="shortcut-copy"><strong>'+escapeHTML(link.title)+'</strong><small>'+escapeHTML(link.type||categoryName(link.category))+'</small></span>'+
       '<span class="shortcut-arrow" aria-hidden="true">'+svg("external")+'</span></a>';
   }

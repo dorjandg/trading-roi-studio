@@ -127,12 +127,13 @@ window.PERSONAL_HUB_DATA = {
   "links": [
     {
       "id": "trading-roi-studio",
-      "title": "Trading ROI Studio",
-      "url": "https://trading-roi-studio.pages.dev/",
-      "description": "Trading account planning, prop-firm strategies, scenario comparisons and simulations.",
+      "title": "Trading ROI Calculator",
+      "url": "https://trading-roi-studio.pages.dev/p4-reverse-cost-demo",
+      "description": "Plan prop-firm evaluation costs, pass rates, payouts and net return with the 4Ds Trading Studio ROI calculator.",
       "category": "trading",
       "type": "My website",
-      "symbol": "TR",
+      "symbol": "ROI",
+      "logoUrl": "/icons/p4-calculator.svg",
       "accent": "blue",
       "featured": true,
       "tags": [
@@ -1104,6 +1105,23 @@ window.PERSONAL_HUB_DATA = {
         "Inner Conversations",
         "Editor",
         "Private"
+      ]
+    },
+    {
+      "id": "idea-studio",
+      "title": "Idea Studio",
+      "url": "https://idea-studio-preview-bje.pages.dev/",
+      "description": "Capture, organize and track ideas, projects and tasks in your private workspace.",
+      "category": "workspaces",
+      "type": "My website",
+      "symbol": "IS",
+      "accent": "blue",
+      "logo": "/icons/idea-studio.svg",
+      "tags": [
+        "Ideas",
+        "Projects",
+        "Idea Studio",
+        "Workspace"
       ]
     }
   ]
