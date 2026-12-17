@@ -52,7 +52,28 @@
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(iconPaths[name]||iconPaths.grid)+'</svg>'; }
   function escapeHTML(x) { return String(x==null?"":x).replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
   function categoryName(id) { return byCategory.get(id)?.name || "Other"; }
-  function categoryCount(id, group=null) { return links.filter(l => l.category===id && (!group || l.group===group)).length; }
+  // The original ownership tabs show only designated website collections.
+  // General resources remain in their collections until explicitly assigned.
+  const overviewDefaults = {
+    my:["trading","finance","automation","education"],
+    guest:["pizza","glam","jp-realty","gerti","vocal-mastery","pavin"]
+  };
+  const originalCategories = new Map(library.links.map(l=>[l.id,l.category]));
+  const defaultCategoryOrder = organizer.normalize(null).categoryOrder;
+  function overviewGroup(link) {
+    if(Object.hasOwn(organization.groups,link.id))return organization.groups[link.id];
+    const original=originalCategories.get(link.id);
+    return overviewDefaults.my.includes(original)?"my":overviewDefaults.guest.includes(original)?"guest":null;
+  }
+  function categoryCount(id, group=null) { return links.filter(l => l.category===id && (!group || overviewGroup(l)===group)).length; }
+  function overviewCategories(group) {
+    const visible=categories.filter(c=>categoryCount(c.id,group)>0);
+    // Preserve legacy tab order for the default arrangement; honor saved reordering.
+    const defaultOrder=[...defaultCategoryOrder,...organization.custom.map(c=>c.id)].filter(id=>byCategory.has(id));
+    if(defaultOrder.some((id,i)=>id!==categories[i]?.id))return visible;
+    const legacy=overviewDefaults[group];
+    return [...visible.filter(c=>legacy.includes(c.id)).sort((a,b)=>legacy.indexOf(a.id)-legacy.indexOf(b.id)),...visible.filter(c=>!legacy.includes(c.id))];
+  }
   function safeColor(color) { return /^(blue|purple|green|emerald|red)$/.test(color) ? color : "blue"; }
   function logoMarkup(link, className) {
     const rawLogo = link.logoUrl || link.logo;
@@ -162,7 +183,7 @@
       '<div class="hero-stats"><div class="stat"><b>'+links.length+'</b><small>Saved links</small></div><div class="stat"><b>'+categories.length+'</b><small>Collections</small></div><div class="stat"><b>'+state.favorites.size+'</b><small>Favorites</small></div></div></section>'+
       '<div class="disclosure-toolbar"><span>Collections are collapsed by default</span><div><button type="button" class="toggle-sections" data-sections="expand">Expand all</button><button type="button" class="toggle-sections" data-sections="collapse">Collapse all</button></div></div>'+
       '<section class="section"><div class="website-tabs" role="group" aria-label="Website ownership"><button type="button" class="filter-chip '+(state.guest?'':'active')+'" aria-pressed="'+!state.guest+'" data-nav="personal">My Websites</button><button type="button" class="filter-chip '+(state.guest?'active':'')+'" aria-pressed="'+!!state.guest+'" data-nav="guests">Guest Websites</button></div>'+
-      '<div class="website-category-row">'+categories.filter(c=>categoryCount(c.id,state.guest?"guest":"my")>0).map(c=>catButton(c,state.guest?"guest":"my")).join("")+'</div></section>'+
+      '<div class="website-category-row">'+overviewCategories(state.guest?"guest":"my").map(c=>catButton(c,state.guest?"guest":"my")).join("")+'</div></section>'+
       disclosureSection("work","Work & Development","Colab, GitHub projects, Cloudflare and Google tools",work.length,
         '<div class="shortcut-grid">'+work.map(shortcut).join("")+'</div>',
         "All work tools",byCategory.has("worktools")?'data-category="worktools"':'data-nav="all"')+
@@ -189,7 +210,7 @@
     return categories.map(c=>'<option value="'+escapeHTML(c.id)+'"'+(c.id===selected?' selected':'')+'>'+escapeHTML(c.name)+'</option>').join("");
   }
   function groupOptions(selected) {
-    return '<option value="my"'+(selected==="my"?" selected":"")+'>My Websites</option><option value="guest"'+(selected==="guest"?" selected":"")+'>Guest Websites</option>';
+    return (selected===null?'<option value="" selected disabled>General collection</option>':"")+'<option value="my"'+(selected==="my"?" selected":"")+'>My Websites</option><option value="guest"'+(selected==="guest"?" selected":"")+'>Guest Websites</option>';
   }
   function managerItems() {
     const q=managerQuery.trim().toLowerCase();
@@ -201,7 +222,7 @@
   function renderManagerRows() {
     return managerItems().map(l=>{
       const group=links.filter(x=>x.category===l.category), i=group.findIndex(x=>x.id===l.id);
-      return '<div class="org-row"><div class="org-website"><span class="org-mobile-label">Website</span><div class="org-name"><input type="checkbox" data-org-select="'+escapeHTML(l.id)+'" aria-label="Select '+escapeHTML(l.title)+'"'+(managerSelected.has(l.id)?' checked':'')+'>'+logoMarkup(l,"suggestion-icon")+'<strong>'+escapeHTML(l.title)+'</strong></div></div><div class="org-controls"><label class="org-field"><span class="org-mobile-label">Category</span><select data-org-move="'+escapeHTML(l.id)+'" aria-label="Category for '+escapeHTML(l.title)+'">'+categoryOptions(l.category)+'</select></label><label class="org-field"><span class="org-mobile-label">Ownership</span><select data-org-group="'+escapeHTML(l.id)+'" aria-label="Group for '+escapeHTML(l.title)+'">'+groupOptions(l.group)+'</select></label><div class="org-order">'+orgButton("link-up","↑",l.id,i===0,"Move "+l.title+" up")+orgButton("link-down","↓",l.id,i===group.length-1,"Move "+l.title+" down")+'</div></div></div>';
+      return '<div class="org-row"><div class="org-website"><span class="org-mobile-label">Website</span><div class="org-name"><input type="checkbox" data-org-select="'+escapeHTML(l.id)+'" aria-label="Select '+escapeHTML(l.title)+'"'+(managerSelected.has(l.id)?' checked':'')+'>'+logoMarkup(l,"suggestion-icon")+'<strong>'+escapeHTML(l.title)+'</strong></div></div><div class="org-controls"><label class="org-field"><span class="org-mobile-label">Category</span><select data-org-move="'+escapeHTML(l.id)+'" aria-label="Category for '+escapeHTML(l.title)+'">'+categoryOptions(l.category)+'</select></label><label class="org-field"><span class="org-mobile-label">Ownership</span><select data-org-group="'+escapeHTML(l.id)+'" aria-label="Group for '+escapeHTML(l.title)+'">'+groupOptions(overviewGroup(l))+'</select></label><div class="org-order">'+orgButton("link-up","↑",l.id,i===0,"Move "+l.title+" up")+orgButton("link-down","↓",l.id,i===group.length-1,"Move "+l.title+" down")+'</div></div></div>';
     }).join("")||'<p>No matching websites.</p>';
   }
   function deletePanel(c) {
@@ -292,7 +313,7 @@
       html=renderListing("Recently opened","A short history stored on this device",state.recents.map(id=>byId.get(id)).filter(Boolean),"Nothing opened yet","Open any website from this hub and it will appear here.");
     } else if(state.view==="category") {
       const cat=byCategory.get(state.category);
-      if(cat){current=cat.name;html=renderListing(cat.name,cat.description,links.filter(l=>l.category===cat.id && (!state.categoryGroup || l.group===state.categoryGroup)),"This collection is ready","Send a link to ChatGPT to add it to this category.");}
+      if(cat){current=cat.name;html=renderListing(cat.name,cat.description,links.filter(l=>l.category===cat.id && (!state.categoryGroup || overviewGroup(l)===state.categoryGroup)),"This collection is ready","Send a link to ChatGPT to add it to this category.");}
       else{state.view="overview";html=renderOverview();}
     } else {state.view="overview";html=renderOverview();}
     $("#mainContent").innerHTML=html;
