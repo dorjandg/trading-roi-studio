@@ -351,3 +351,27 @@ body.light .side-link.active{color:#4654ba}.light .featured-card:before{opacity:
 
 /* Preserve Idea Studio image padding without changing Calculator marks. */
 .card-logo:has(img[src="/icons/idea-studio.svg"]),.shortcut-logo:has(img[src="/icons/idea-studio.svg"]){padding:4px;box-sizing:border-box;overflow:hidden;}
+
+/* Compact organization editor; isolated from existing cards and navigation. */
+.org-manager {display:grid;gap:12px;min-width:0}
+.org-manager h1 {margin:0}
+.org-manager p {margin:0;color:var(--muted);font-size:12px}
+.org-manager button,.org-manager input:not([type=checkbox]),.org-manager select,.org-manager textarea {min-width:0;max-width:100%;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);padding:7px 9px;font-size:12px}
+.org-manager button:hover {background:var(--panel-strong);color:var(--accent)}
+.org-manager button:disabled {opacity:.4;cursor:default}
+.org-manager input[type=checkbox] {accent-color:var(--accent2);width:16px;height:16px;margin:0;flex:none}
+.org-manager textarea {width:100%;margin:8px 0;resize:vertical}
+.org-panel {background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px;min-width:0}
+.org-panel summary {cursor:pointer;font-weight:700;padding:4px}
+.org-panel[open] summary {margin-bottom:8px}
+.org-create,.org-toolbar,.org-bulk,.org-controls,.org-cat-row,.org-name {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.org-create input,.org-toolbar input,.org-cat-row input {flex:1;min-width:100px}
+.org-cat-row {padding:4px 0}
+.org-bulk {gap:8px}
+.org-row {display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,1.35fr);align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:8px;margin-bottom:5px}
+.org-name {flex-wrap:nowrap}
+.org-name strong {font-size:12px;overflow-wrap:anywhere}
+.org-name .suggestion-icon {width:24px;height:24px;flex:none}
+.org-controls select {flex:1;min-width:80px}
+.org-controls button,.org-cat-row button {min-width:34px;min-height:34px}
+@media(max-width:650px){.org-row{grid-template-columns:minmax(0,1fr);gap:7px}.org-controls{flex-wrap:nowrap}.org-controls select{min-width:0;width:0}.org-toolbar select{flex:1;min-width:100px}.org-manager .section-top{flex-wrap:wrap}.org-bulk select{max-width:60%}.org-cat-row{flex-wrap:nowrap}.org-cat-row input{min-width:0}}

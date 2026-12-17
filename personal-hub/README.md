@@ -45,3 +45,11 @@ For a private homepage, enable **Cloudflare Access** on the new Pages project be
 ## Maintenance
 
 No framework, npm, build tools, external fonts, cookies or third-party scripts required. Works as plain static HTML + CSS + JS. Do not merge this branch into `main` merely to publish the hub: the branch is used as a separate production source.
+
+## Category Manager (R1 isolated candidate)
+
+Open **Manage websites** in the sidebar. Move a link with its category dropdown; change My/Guest grouping separately. Select multiple links to move or regroup them together. Expand Manage categories to create, rename or reorder categories. Arrow buttons reorder links within their category. Undo restores the immediately previous organization change during the current session.
+
+Organization is a versioned placement-only overlay in browser localStorage. The canonical link catalog, URLs, logos, IDs, favorites and recent history are not changed. Other tabs on the same origin receive storage updates. Export / Import transfers organization to a different browser or device; import replaces only organization and can be undone. There is no automatic cross-device cloud sync: this Hub has no dedicated persistent storage binding. Do not reuse another project's data or provision storage without separate authorization.
+
+R1 release remains on HOLD pending independent acceptance and any separately authorized cross-device cloud storage integration.

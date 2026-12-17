@@ -10,10 +10,16 @@
     get(key, fallback) { try { const raw = localStorage.getItem("personal-hub:"+key); return raw === null ? fallback : JSON.parse(raw); } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem("personal-hub:"+key, JSON.stringify(value)); } catch {} }
   };
-  const categories = [...library.categories].sort((a,b) => a.order - b.order);
-  const links = library.links.filter(x => /^https:\/\//i.test(x.url));
-  const byId = new Map(links.map(link => [link.id,link]));
-  const byCategory = new Map(categories.map(cat => [cat.id,cat]));
+  const organizer = window.HubOrganization.model(library);
+  let organization = organizer.normalize(store.get("organization-v1",null));
+  let categories, links, byId, byCategory;
+  let undoOrganization = null, managerQuery = "", managerFilter = "", managerSelected = new Set(), managerMessage = "";
+  function refreshOrganization() {
+    ({categories,links}=organizer.materialize(organization));
+    byId=new Map(links.map(l=>[l.id,l]));byCategory=new Map(categories.map(c=>[c.id,c]));
+    if(managerFilter&&!byCategory.has(managerFilter))managerFilter="";
+  }
+  refreshOrganization();
   const persistedFavorites = store.get("favorites", []);
   const persistedRecents = store.get("recent", []);
   const state = {
@@ -43,7 +49,7 @@
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(iconPaths[name]||iconPaths.grid)+'</svg>'; }
   function escapeHTML(x) { return String(x==null?"":x).replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
   function categoryName(id) { return byCategory.get(id)?.name || "Other"; }
-  function categoryCount(id) { return links.filter(l => l.category===id).length; }
+  function categoryCount(id, group=null) { return links.filter(l => l.category===id && (!group || l.group===group)).length; }
   function safeColor(color) { return /^(blue|purple|green|emerald|red)$/.test(color) ? color : "blue"; }
   function logoMarkup(link, className) {
     const rawLogo = link.logoUrl || link.logo;
@@ -53,9 +59,9 @@
       : escapeHTML(link.symbol || link.title[0]);
     return '<span class="' + className + '" aria-hidden="true">' + mark + '</span>';
   }
-  function catButton(cat) {
-    return '<button class="collection-card" type="button" data-category="'+escapeHTML(cat.id)+'">'+
-      '<div class="collection-head"><span class="collection-icon">'+svg(cat.icon)+'</span><span class="collection-count">'+categoryCount(cat.id)+' links</span></div>'+
+  function catButton(cat, group=null) {
+    return '<button class="collection-card" type="button" data-category="'+escapeHTML(cat.id)+'"'+(group?' data-group="'+group+'"':'')+'>'+
+      '<div class="collection-head"><span class="collection-icon">'+svg(cat.icon)+'</span><span class="collection-count">'+categoryCount(cat.id,group)+' links</span></div>'+
       '<div><h3>'+escapeHTML(cat.name)+'</h3><p>'+escapeHTML(cat.description)+'</p></div></button>';
   }
   function card(link, featured=false) {
@@ -82,6 +88,7 @@
       navButton("personal","My Websites","grid")+
       navButton("guests","Guest Websites","grid")+
       navButton("all","All links","grid",links.length)+
+      navButton("manage","Manage websites","layers")+
       navButton("favorites","Favorites","star",state.favorites.size)+
       navButton("recent","Recently opened","clock",state.recents.length);
     $("#categoryNavigation").innerHTML = categories.map(cat => {
@@ -152,7 +159,7 @@
       '<div class="hero-stats"><div class="stat"><b>'+links.length+'</b><small>Saved links</small></div><div class="stat"><b>'+categories.length+'</b><small>Collections</small></div><div class="stat"><b>'+state.favorites.size+'</b><small>Favorites</small></div></div></section>'+
       '<div class="disclosure-toolbar"><span>Collections are collapsed by default</span><div><button type="button" class="toggle-sections" data-sections="expand">Expand all</button><button type="button" class="toggle-sections" data-sections="collapse">Collapse all</button></div></div>'+
       '<section class="section"><div class="website-tabs" role="group" aria-label="Website ownership"><button type="button" class="filter-chip '+(state.guest?'':'active')+'" aria-pressed="'+!state.guest+'" data-nav="personal">My Websites</button><button type="button" class="filter-chip '+(state.guest?'active':'')+'" aria-pressed="'+!!state.guest+'" data-nav="guests">Guest Websites</button></div>'+
-      '<div class="website-category-row">'+(state.guest?["pizza","glam","jp-realty","gerti","vocal-mastery","pavin"]:["trading","finance","automation","education"]).map(id=>catButton(byCategory.get(id))).join("")+'</div></section>'+
+      '<div class="website-category-row">'+categories.filter(c=>categoryCount(c.id,state.guest?"guest":"my")>0).map(c=>catButton(c,state.guest?"guest":"my")).join("")+'</div></section>'+
       disclosureSection("work","Work & Development","Colab, GitHub projects, Cloudflare and Google tools",work.length,
         '<div class="shortcut-grid">'+work.map(shortcut).join("")+'</div>',
         "All work tools",'data-category="worktools"')+
@@ -160,7 +167,7 @@
         '<div class="shortcut-grid">'+jj.map(shortcut).join("")+'</div>',
         "All communities",'data-category="community"')+
       disclosureSection("collections","Browse collections","Everything has a place",categories.length,
-        '<div class="collection-grid">'+categories.filter(c=>!["pizza","glam","jp-realty","gerti","vocal-mastery","pavin","workspaces"].includes(c.id)).map(catButton).join("")+'</div>')+
+        '<div class="collection-grid">'+categories.map(c=>catButton(c)).join("")+'</div>')+
       (recents.length?disclosureSection("recent","Recently opened","Your recently visited links",recents.length,
         '<div class="shortcut-grid">'+recents.map(shortcut).join("")+'</div>',
         "See all",'data-nav="recent"'):"")+
@@ -175,12 +182,88 @@
       (showFilters?'<div class="filter-row"><button type="button" class="filter-chip active" data-nav="all">All</button>'+categories.map(cat=>'<button type="button" class="filter-chip" data-category="'+escapeHTML(cat.id)+'">'+escapeHTML(cat.name)+'</button>').join("")+'</div>':"")+
       (items.length?'<div class="link-grid">'+items.map(l=>card(l)).join("")+'</div>':empty(emptyHeading,emptyText));
   }
+  function categoryOptions(selected) {
+    return categories.map(c=>'<option value="'+escapeHTML(c.id)+'"'+(c.id===selected?' selected':'')+'>'+escapeHTML(c.name)+'</option>').join("");
+  }
+  function groupOptions(selected) {
+    return '<option value="my"'+(selected==="my"?" selected":"")+'>My Websites</option><option value="guest"'+(selected==="guest"?" selected":"")+'>Guest Websites</option>';
+  }
+  function managerItems() {
+    const q=managerQuery.trim().toLowerCase();
+    return links.filter(l=>(!managerFilter||l.category===managerFilter)&&(!q||[l.title,l.url,categoryName(l.category)].join(" ").toLowerCase().includes(q)));
+  }
+  function orgButton(action,label,id="",disabled=false,aria=label) {
+    return '<button type="button" data-org-action="'+action+'" data-id="'+escapeHTML(id)+'" aria-label="'+escapeHTML(aria)+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
+  }
+  function renderManagerRows() {
+    return managerItems().map(l=>{
+      const group=links.filter(x=>x.category===l.category), i=group.findIndex(x=>x.id===l.id);
+      return '<div class="org-row"><div class="org-name"><input type="checkbox" data-org-select="'+escapeHTML(l.id)+'" aria-label="Select '+escapeHTML(l.title)+'"'+(managerSelected.has(l.id)?' checked':'')+'>'+logoMarkup(l,"suggestion-icon")+'<strong>'+escapeHTML(l.title)+'</strong></div><div class="org-controls"><select data-org-move="'+escapeHTML(l.id)+'" aria-label="Category for '+escapeHTML(l.title)+'">'+categoryOptions(l.category)+'</select><select data-org-group="'+escapeHTML(l.id)+'" aria-label="Group for '+escapeHTML(l.title)+'">'+groupOptions(l.group)+'</select>'+orgButton("link-up","↑",l.id,i===0,"Move "+l.title+" up")+orgButton("link-down","↓",l.id,i===group.length-1,"Move "+l.title+" down")+'</div></div>';
+    }).join("")||'<p>No matching websites.</p>';
+  }
+  function renderManager() {
+    return '<section class="org-manager"><div class="section-top"><div><h1>Manage websites</h1><p>Move and organize your saved links.</p></div>'+orgButton("undo","Undo","",!undoOrganization)+'</div><p id="orgStatus" role="status">'+escapeHTML(managerMessage||"Saved on this device. Transfer settings to another device using Export / Import.")+'</p>'+
+      '<details class="org-panel"><summary>Manage categories · '+categories.length+'</summary><div class="org-create"><input id="orgNewName" maxlength="80" placeholder="New category name" aria-label="New category name">'+orgButton("create","Create")+'</div>'+
+      categories.map((c,i)=>'<div class="org-cat-row"><input data-org-name="'+escapeHTML(c.id)+'" aria-label="Name of '+escapeHTML(c.name)+'" maxlength="80" value="'+escapeHTML(c.name)+'">'+orgButton("rename","Rename",c.id)+orgButton("cat-up","↑",c.id,i===0,"Move "+c.name+" up")+orgButton("cat-down","↓",c.id,i===categories.length-1,"Move "+c.name+" down")+'</div>').join("")+'</details>'+
+      '<div class="org-toolbar"><input id="orgSearch" type="search" placeholder="Find a website…" aria-label="Find a website" value="'+escapeHTML(managerQuery)+'"><select id="orgFilter" aria-label="Filter by category"><option value=""'+(!managerFilter?' selected':'')+'>All categories</option>'+categoryOptions(managerFilter)+'</select></div>'+
+      '<div class="org-panel org-bulk"><span id="orgSelected">'+managerSelected.size+' selected</span>'+orgButton("select-visible","Select visible")+orgButton("clear","Clear")+'<select id="orgBulkCategory" aria-label="Bulk destination category">'+categoryOptions("")+'</select>'+orgButton("bulk-move","Move selected")+'<select id="orgBulkGroup" aria-label="Bulk destination group">'+groupOptions("my")+'</select>'+orgButton("bulk-group","Change group")+'</div><div id="orgRows">'+renderManagerRows()+'</div>'+
+      '<details class="org-panel"><summary>Export / Import organization</summary><p>Copy the exported settings to your other device. Import replaces organization only, not links or favorites; Undo restores the previous arrangement.</p><textarea id="orgTransfer" aria-label="Organization settings" rows="4"></textarea><div class="org-toolbar">'+orgButton("export","Export settings")+orgButton("import","Import settings")+'</div></details></section>';
+  }
+  function latestOrganization() { return organizer.normalize(store.get("organization-v1",null)); }
+  function saveOrganization(next, undo=true) {
+    const latest=latestOrganization();
+    if(JSON.stringify(latest)!==JSON.stringify(organization)){
+      organization=latest;undoOrganization=null;refreshOrganization();throw Error("Organization changed in another tab. Review and retry.");
+    }
+    if(JSON.stringify(next)===JSON.stringify(organization))return;
+    // Do not silently show an arrangement that could not be saved.
+    localStorage.setItem(organizer.key,JSON.stringify(next));
+    undoOrganization=undo?organizer.clone(organization):null;
+    organization=next;refreshOrganization();managerMessage="Organization saved.";
+  }
+  function changeOrganization(action) { saveOrganization(organizer.edit(organization,action)); }
+  function managerAction(button) {
+    const action=button.dataset.orgAction,id=button.dataset.id;
+    const details=[...document.querySelectorAll(".org-manager details")].map(x=>x.open);
+    try {
+      if(action==="select-visible"){managerItems().forEach(l=>managerSelected.add(l.id));}
+      else if(action==="clear"){managerSelected.clear();}
+      else if(action==="create")changeOrganization({type:"create",id:"custom-"+crypto.randomUUID(),name:$("#orgNewName").value});
+      else if(action==="rename")changeOrganization({type:"rename",id,name:[...document.querySelectorAll("[data-org-name]")].find(x=>x.dataset.orgName===id).value});
+      else if(action==="cat-up"||action==="cat-down")changeOrganization({type:"categoryOrder",id,delta:action.endsWith("up")?-1:1});
+      else if(action==="link-up"||action==="link-down")changeOrganization({type:"linkOrder",id,delta:action.endsWith("up")?-1:1});
+      else if(action==="bulk-move")changeOrganization({type:"move",ids:[...managerSelected],category:$("#orgBulkCategory").value});
+      else if(action==="bulk-group")changeOrganization({type:"group",ids:[...managerSelected],group:$("#orgBulkGroup").value});
+      else if(action==="undo"&&undoOrganization){saveOrganization(undoOrganization,false);managerMessage="Previous organization restored.";}
+      else if(action==="export"){$("#orgTransfer").value=JSON.stringify(organization);$("#orgTransfer").select();$("#orgStatus").textContent="Settings ready to copy.";return;}
+      else if(action==="import"){if(!window.confirm("Replace your current organization with these settings?"))return;saveOrganization(organizer.importText($("#orgTransfer").value));}
+    } catch(e){managerMessage=e.message||"Could not save organization.";}
+    renderMain();document.querySelectorAll(".org-manager details").forEach((x,i)=>x.open=!!details[i]);
+  }
+  document.addEventListener("change",event=>{
+    const el=event.target;
+    if(!el.closest(".org-manager"))return;
+    if(el.id==="orgFilter"){managerFilter=el.value;$("#orgRows").innerHTML=renderManagerRows();return;}
+    if(el.dataset.orgSelect){el.checked?managerSelected.add(el.dataset.orgSelect):managerSelected.delete(el.dataset.orgSelect);$("#orgSelected").textContent=managerSelected.size+" selected";return;}
+    try {
+      if(el.dataset.orgMove)changeOrganization({type:"move",ids:[el.dataset.orgMove],category:el.value});
+      else if(el.dataset.orgGroup)changeOrganization({type:"group",ids:[el.dataset.orgGroup],group:el.value});
+      else return;
+    }catch(e){managerMessage=e.message||"Could not save organization.";}
+    renderMain();
+  });
+  document.addEventListener("input",event=>{if(event.target.id==="orgSearch"){managerQuery=event.target.value;$("#orgRows").innerHTML=renderManagerRows();}});
+  window.addEventListener("storage",event=>{
+    if(event.key===organizer.key||event.key===null){organization=latestOrganization();undoOrganization=null;refreshOrganization();managerMessage="Organization updated from another tab.";renderMain();}
+  });
   function renderMain() {
     let current="Overview", html="";
     if (state.query.trim()) {
       current="Search";
       const result=searchResults(state.query);
       html=renderListing('Search results','Results matching “'+state.query+'”',result,'Nothing found','Try a different word, or request a new link to add to this library.');
+    } else if(state.view==="manage") {
+      current="Manage websites";html=renderManager();
     } else if(state.view==="all") {
       current="All links";
       html=renderListing("All links","Every saved destination in your workspace",links,"No links yet","Add your first link.",true);
@@ -192,16 +275,16 @@
       html=renderListing("Recently opened","A short history stored on this device",state.recents.map(id=>byId.get(id)).filter(Boolean),"Nothing opened yet","Open any website from this hub and it will appear here.");
     } else if(state.view==="category") {
       const cat=byCategory.get(state.category);
-      if(cat){current=cat.name;html=renderListing(cat.name,cat.description,links.filter(l=>l.category===cat.id),"This collection is ready","Send a link to ChatGPT to add it to this category.");}
+      if(cat){current=cat.name;html=renderListing(cat.name,cat.description,links.filter(l=>l.category===cat.id && (!state.categoryGroup || l.group===state.categoryGroup)),"This collection is ready","Send a link to ChatGPT to add it to this category.");}
       else{state.view="overview";html=renderOverview();}
     } else {state.view="overview";html=renderOverview();}
     $("#mainContent").innerHTML=html;
     $("#breadcrumbCurrent").textContent=current;
     renderNav();
   }
-  function navigate(view,category=null) {
+  function navigate(view,category=null,group=null) {
     if(view==="personal" || view==="guests"){state.guest=view==="guests";view="overview";}
-    state.view=view;state.category=category;state.query="";$("#globalSearch").value="";
+    state.view=view;state.category=category;state.categoryGroup=group;state.query="";$("#globalSearch").value="";
     $("#searchSuggestions").hidden=true;closeMenu();renderMain();window.scrollTo({top:0,behavior:"instant"});
   }
   function toggleFavorite(id) {
@@ -224,6 +307,7 @@
   }
   function closeMenu() { $("#sidebar").classList.remove("open");$("#mobileScrim").hidden=true;$("#menuButton").setAttribute("aria-expanded","false"); }
   function openDialog() {
+    renderRequestCategories();
     $("#requestForm").reset();$("#requestError").textContent="";
     $("#copyRequestButton").textContent="Copy update request";
     $("#dialogNote").textContent="Your new link will appear after a GitHub update and deployment.";
@@ -238,6 +322,7 @@
     const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("Clipboard unavailable");
   }
   document.addEventListener("click",(event)=>{
+    const action=event.target.closest("[data-org-action]");if(action){managerAction(action);return;}
     const open=event.target.closest("[data-open-id]");if(open){trackRecent(open.dataset.openId);return;}
     const fav=event.target.closest("[data-fav]");if(fav){toggleFavorite(fav.dataset.fav);return;}
     const request=event.target.closest("[data-request]");if(request){openDialog();return;}
@@ -248,7 +333,7 @@
       return;
     }
     const nav=event.target.closest("[data-nav]");if(nav){navigate(nav.dataset.nav);return;}
-    const cat=event.target.closest("[data-category]");if(cat){navigate("category",cat.dataset.category);return;}
+    const cat=event.target.closest("[data-category]");if(cat){navigate("category",cat.dataset.category,cat.dataset.group||null);return;}
     const suggest=event.target.closest("[data-suggest]");
     if(suggest){const l=byId.get(suggest.dataset.suggest);if(l){state.query=l.title;$("#globalSearch").value=state.query;renderMain();$("#searchSuggestions").hidden=true;$("#globalSearch").blur();}return;}
     if(!event.target.closest("#searchShell"))$("#searchSuggestions").hidden=true;
@@ -291,7 +376,8 @@
     try{await copyText(request);$("#copyRequestButton").textContent="Copied! Paste into ChatGPT";$("#dialogNote").textContent="Ready — paste the message into our chat and I can update the website.";}
     catch{$("#requestError").textContent="Clipboard permission was blocked. Please copy the details manually into ChatGPT.";}
   });
-  $("#requestCategory").innerHTML=categories.map(c=>'<option value="'+escapeHTML(c.id)+'">'+escapeHTML(c.name)+'</option>').join("")+'<option value="new">+ New collection</option>';
+  function renderRequestCategories(){ $("#requestCategory").innerHTML=categoryOptions("")+'<option value="new">+ New collection</option>'; }
+  renderRequestCategories();
   $("#searchHint").textContent=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K";
   applyTheme();renderMain();
 })();
