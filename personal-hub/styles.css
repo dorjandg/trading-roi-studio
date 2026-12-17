@@ -383,3 +383,23 @@ body.light .side-link.active{color:#4654ba}.light .featured-card:before{opacity:
 .org-delete-panel p{flex-basis:100%}
 .org-delete-panel select{flex:1;min-width:100px}
 .org-delete-panel [data-org-action="delete-confirm"]{color:var(--text);font-weight:700}
+
+/* Website manager column labels and compact, aligned controls. */
+.org-list-head {display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,1.35fr);gap:8px;align-items:center;border:1px solid transparent;padding:0 8px;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:-8px}
+.org-controls {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 74px;gap:6px;align-items:end}
+.org-website,.org-field {display:grid;gap:3px;min-width:0}
+.org-mobile-label {display:none;color:var(--muted);font-size:11px;font-weight:700}
+.org-controls select {width:100%;min-width:0;padding:6px 7px;min-height:34px;text-overflow:ellipsis}
+.org-order {display:flex;gap:6px;align-items:center}
+.org-order button {width:34px;flex:none;padding:6px}
+@media(max-width:650px) {
+  .org-list-head {display:none}
+  .org-mobile-label {display:block}
+  .org-row {gap:7px}
+}
+@media(max-width:360px) {
+  .org-controls {grid-template-columns:minmax(0,1fr) minmax(0,1fr) 60px;gap:4px}
+  .org-order {gap:4px}
+  .org-controls .org-order button {width:28px;min-width:28px;padding:4px}
+  .org-controls select {padding:5px 4px}
+}
