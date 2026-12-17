@@ -375,3 +375,11 @@ body.light .side-link.active{color:#4654ba}.light .featured-card:before{opacity:
 .org-controls select {flex:1;min-width:80px}
 .org-controls button,.org-cat-row button {min-width:34px;min-height:34px}
 @media(max-width:650px){.org-row{grid-template-columns:minmax(0,1fr);gap:7px}.org-controls{flex-wrap:nowrap}.org-controls select{min-width:0;width:0}.org-toolbar select{flex:1;min-width:100px}.org-manager .section-top{flex-wrap:wrap}.org-bulk select{max-width:60%}.org-cat-row{flex-wrap:nowrap}.org-cat-row input{min-width:0}}
+
+/* Category deletion controls: compact, accessible and responsive. */
+.org-cat-row [data-org-action="delete-start"]{display:inline-flex;align-items:center;justify-content:center;padding:6px;flex:none}
+.org-cat-row [data-org-action="delete-start"] svg{width:16px;height:16px}
+.org-delete-panel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;margin:2px 0 8px;border:1px solid var(--border);border-radius:8px}
+.org-delete-panel p{flex-basis:100%}
+.org-delete-panel select{flex:1;min-width:100px}
+.org-delete-panel [data-org-action="delete-confirm"]{color:var(--text);font-weight:700}

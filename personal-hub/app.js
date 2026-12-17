@@ -14,11 +14,12 @@
   let organization = organizer.normalize(store.get("organization-v1",null));
   let categories, links, byId, byCategory;
   let sync=null,syncMessage="Cloud sync checking…";
-  let undoOrganization = null, managerQuery = "", managerFilter = "", managerSelected = new Set(), managerMessage = "";
+  let undoOrganization = null, managerQuery = "", managerFilter = "", managerSelected = new Set(), managerMessage = "", pendingDelete = null;
   function refreshOrganization() {
     ({categories,links}=organizer.materialize(organization));
     byId=new Map(links.map(l=>[l.id,l]));byCategory=new Map(categories.map(c=>[c.id,c]));
     if(managerFilter&&!byCategory.has(managerFilter))managerFilter="";
+    if(pendingDelete&&!byCategory.has(pendingDelete))pendingDelete=null;
   }
   refreshOrganization();
   const persistedFavorites = store.get("favorites", []);
@@ -45,6 +46,7 @@
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon:'<path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11z"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
+    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     arrow:'<path d="M5 12h14m-7-7 7 7-7 7"/>'
   };
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(iconPaths[name]||iconPaths.grid)+'</svg>'; }
@@ -163,10 +165,10 @@
       '<div class="website-category-row">'+categories.filter(c=>categoryCount(c.id,state.guest?"guest":"my")>0).map(c=>catButton(c,state.guest?"guest":"my")).join("")+'</div></section>'+
       disclosureSection("work","Work & Development","Colab, GitHub projects, Cloudflare and Google tools",work.length,
         '<div class="shortcut-grid">'+work.map(shortcut).join("")+'</div>',
-        "All work tools",'data-category="worktools"')+
+        "All work tools",byCategory.has("worktools")?'data-category="worktools"':'data-nav="all"')+
       disclosureSection("study","Study & Communities","Learning platforms, dashboards, memberships and calls",jj.length,
         '<div class="shortcut-grid">'+jj.map(shortcut).join("")+'</div>',
-        "All communities",'data-category="community"')+
+        "All communities",byCategory.has("community")?'data-category="community"':'data-nav="all"')+
       disclosureSection("collections","Browse collections","Everything has a place",categories.length,
         '<div class="collection-grid">'+categories.map(c=>catButton(c)).join("")+'</div>')+
       (recents.length?disclosureSection("recent","Recently opened","Your recently visited links",recents.length,
@@ -202,10 +204,17 @@
       return '<div class="org-row"><div class="org-name"><input type="checkbox" data-org-select="'+escapeHTML(l.id)+'" aria-label="Select '+escapeHTML(l.title)+'"'+(managerSelected.has(l.id)?' checked':'')+'>'+logoMarkup(l,"suggestion-icon")+'<strong>'+escapeHTML(l.title)+'</strong></div><div class="org-controls"><select data-org-move="'+escapeHTML(l.id)+'" aria-label="Category for '+escapeHTML(l.title)+'">'+categoryOptions(l.category)+'</select><select data-org-group="'+escapeHTML(l.id)+'" aria-label="Group for '+escapeHTML(l.title)+'">'+groupOptions(l.group)+'</select>'+orgButton("link-up","↑",l.id,i===0,"Move "+l.title+" up")+orgButton("link-down","↓",l.id,i===group.length-1,"Move "+l.title+" down")+'</div></div>';
     }).join("")||'<p>No matching websites.</p>';
   }
+  function deletePanel(c) {
+    if(pendingDelete!==c.id)return "";
+    const count=categoryCount(c.id);
+    return '<div class="org-delete-panel"><p>Delete '+escapeHTML(c.name)+'? '+(count?count+' website'+(count===1?'':'s')+' will move to the selected category.':'This category is empty.')+' No websites will be deleted.</p>'+
+      (count?'<select id="orgDeleteDestination" aria-label="Move websites to"><option value="">Choose destination…</option>'+categories.filter(x=>x.id!==c.id).map(x=>'<option value="'+escapeHTML(x.id)+'">'+escapeHTML(x.name)+'</option>').join("")+'</select>':'')+
+      orgButton("delete-cancel","Cancel",c.id)+orgButton("delete-confirm","Delete category",c.id)+'</div>';
+  }
   function renderManager() {
     return '<section class="org-manager"><div class="section-top"><div><h1>Manage websites</h1><p>Move and organize your saved links.</p></div>'+orgButton("undo","Undo","",!undoOrganization)+'</div><p id="orgStatus" role="status">'+escapeHTML(managerMessage||"Saved on this device. Transfer settings to another device using Export / Import.")+'</p><div class="org-toolbar"><span id="orgCloudStatus" role="status">'+escapeHTML(syncMessage)+'</span>'+orgButton("sync","Sync now")+orgButton("cloud","Use cloud")+orgButton("local","Keep this device")+'</div>'+
       '<details class="org-panel"><summary>Manage categories · '+categories.length+'</summary><div class="org-create"><input id="orgNewName" maxlength="80" placeholder="New category name" aria-label="New category name">'+orgButton("create","Create")+'</div>'+
-      categories.map((c,i)=>'<div class="org-cat-row"><input data-org-name="'+escapeHTML(c.id)+'" aria-label="Name of '+escapeHTML(c.name)+'" maxlength="80" value="'+escapeHTML(c.name)+'">'+orgButton("rename","Rename",c.id)+orgButton("cat-up","↑",c.id,i===0,"Move "+c.name+" up")+orgButton("cat-down","↓",c.id,i===categories.length-1,"Move "+c.name+" down")+'</div>').join("")+'</details>'+
+      categories.map((c,i)=>'<div class="org-cat-row"><input data-org-name="'+escapeHTML(c.id)+'" aria-label="Name of '+escapeHTML(c.name)+'" maxlength="80" value="'+escapeHTML(c.name)+'">'+orgButton("rename","Rename",c.id)+orgButton("cat-up","↑",c.id,i===0,"Move "+c.name+" up")+orgButton("cat-down","↓",c.id,i===categories.length-1,"Move "+c.name+" down")+orgButton("delete-start",svg("trash"),c.id,categories.length<=1,"Delete "+c.name)+'</div>'+deletePanel(c)).join("")+'</details>'+
       '<div class="org-toolbar"><input id="orgSearch" type="search" placeholder="Find a website…" aria-label="Find a website" value="'+escapeHTML(managerQuery)+'"><select id="orgFilter" aria-label="Filter by category"><option value=""'+(!managerFilter?' selected':'')+'>All categories</option>'+categoryOptions(managerFilter)+'</select></div>'+
       '<div class="org-panel org-bulk"><span id="orgSelected">'+managerSelected.size+' selected</span>'+orgButton("select-visible","Select visible")+orgButton("clear","Clear")+'<select id="orgBulkCategory" aria-label="Bulk destination category">'+categoryOptions("")+'</select>'+orgButton("bulk-move","Move selected")+'<select id="orgBulkGroup" aria-label="Bulk destination group">'+groupOptions("my")+'</select>'+orgButton("bulk-group","Change group")+'</div><div id="orgRows">'+renderManagerRows()+'</div>'+
       '<details class="org-panel"><summary>Export / Import organization</summary><p>Copy the exported settings to your other device. Import replaces organization only, not links or favorites; Undo restores the previous arrangement.</p><textarea id="orgTransfer" aria-label="Organization settings" rows="4"></textarea><div class="org-toolbar">'+orgButton("export","Export settings")+orgButton("import","Import settings")+'</div></details></section>';
@@ -214,7 +223,7 @@
   function saveOrganization(next, undo=true) {
     const latest=latestOrganization();
     if(JSON.stringify(latest)!==JSON.stringify(organization)){
-      organization=latest;undoOrganization=null;refreshOrganization();throw Error("Organization changed in another tab. Review and retry.");
+      organization=latest;undoOrganization=null;pendingDelete=null;refreshOrganization();throw Error("Organization changed in another tab. Review and retry.");
     }
     if(JSON.stringify(next)===JSON.stringify(organization))return;
     // Do not silently show an arrangement that could not be saved.
@@ -232,6 +241,12 @@
       else if(action==="clear"){managerSelected.clear();}
       else if(action==="create")changeOrganization({type:"create",id:"custom-"+crypto.randomUUID(),name:$("#orgNewName").value});
       else if(action==="rename")changeOrganization({type:"rename",id,name:[...document.querySelectorAll("[data-org-name]")].find(x=>x.dataset.orgName===id).value});
+      else if(action==="delete-start"){pendingDelete=id;}
+      else if(action==="delete-cancel"){pendingDelete=null;}
+      else if(action==="delete-confirm"&&pendingDelete===id){
+        changeOrganization({type:"delete",id,category:$("#orgDeleteDestination")?.value||""});
+        pendingDelete=null;managerMessage="Category deleted. All websites preserved.";
+      }
       else if(action==="cat-up"||action==="cat-down")changeOrganization({type:"categoryOrder",id,delta:action.endsWith("up")?-1:1});
       else if(action==="link-up"||action==="link-down")changeOrganization({type:"linkOrder",id,delta:action.endsWith("up")?-1:1});
       else if(action==="bulk-move")changeOrganization({type:"move",ids:[...managerSelected],category:$("#orgBulkCategory").value});
@@ -256,7 +271,7 @@
   });
   document.addEventListener("input",event=>{if(event.target.id==="orgSearch"){managerQuery=event.target.value;$("#orgRows").innerHTML=renderManagerRows();}});
   window.addEventListener("storage",event=>{
-    if(event.key===organizer.key||event.key===null){organization=latestOrganization();undoOrganization=null;refreshOrganization();managerMessage="Organization updated from another tab.";renderMain();}
+    if(event.key===organizer.key||event.key===null){organization=latestOrganization();undoOrganization=null;pendingDelete=null;refreshOrganization();managerMessage="Organization updated from another tab.";renderMain();}
   });
   function renderMain() {
     let current="Overview", html="";
@@ -313,7 +328,7 @@
     $("#requestForm").reset();$("#requestError").textContent="";
     $("#copyRequestButton").textContent="Copy update request";
     $("#dialogNote").textContent="Your new link will appear after a GitHub update and deployment.";
-    $("#requestCategory").value=state.view==="category"?state.category:"workspaces";
+    $("#requestCategory").value=state.view==="category"?state.category:(byCategory.has("workspaces")?"workspaces":categories[0]?.id||"new");
     $("#requestDialog").showModal();$("#requestName").focus();
     closeMenu();
   }
@@ -388,7 +403,7 @@
       isDefault:value=>JSON.stringify(value)===JSON.stringify(organizer.normalize(null)),
       readMeta:()=>store.get("organization-sync-meta-v1",null),
       writeMeta:meta=>localStorage.setItem("personal-hub:organization-sync-meta-v1",JSON.stringify(meta)),
-      applyLocal:next=>{localStorage.setItem(organizer.key,JSON.stringify(next));organization=next;undoOrganization=null;refreshOrganization();renderMain();},
+      applyLocal:next=>{localStorage.setItem(organizer.key,JSON.stringify(next));organization=next;undoOrganization=null;pendingDelete=null;refreshOrganization();renderMain();},
       status:message=>{syncMessage=message;const el=$("#orgCloudStatus");if(el)el.textContent=message;},
       request:async(method,body)=>{const response=await window.fetch("/_hub-organization",{method,credentials:"same-origin",cache:"no-store",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});if(!response.ok){const error=Error("sync");error.status=response.status;throw error;}return response.json();}
     });
