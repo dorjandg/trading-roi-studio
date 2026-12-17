@@ -13,6 +13,7 @@
   const organizer = window.HubOrganization.model(library);
   let organization = organizer.normalize(store.get("organization-v1",null));
   let categories, links, byId, byCategory;
+  let sync=null,syncMessage="Cloud sync checking…";
   let undoOrganization = null, managerQuery = "", managerFilter = "", managerSelected = new Set(), managerMessage = "";
   function refreshOrganization() {
     ({categories,links}=organizer.materialize(organization));
@@ -202,7 +203,7 @@
     }).join("")||'<p>No matching websites.</p>';
   }
   function renderManager() {
-    return '<section class="org-manager"><div class="section-top"><div><h1>Manage websites</h1><p>Move and organize your saved links.</p></div>'+orgButton("undo","Undo","",!undoOrganization)+'</div><p id="orgStatus" role="status">'+escapeHTML(managerMessage||"Saved on this device. Transfer settings to another device using Export / Import.")+'</p>'+
+    return '<section class="org-manager"><div class="section-top"><div><h1>Manage websites</h1><p>Move and organize your saved links.</p></div>'+orgButton("undo","Undo","",!undoOrganization)+'</div><p id="orgStatus" role="status">'+escapeHTML(managerMessage||"Saved on this device. Transfer settings to another device using Export / Import.")+'</p><div class="org-toolbar"><span id="orgCloudStatus" role="status">'+escapeHTML(syncMessage)+'</span>'+orgButton("sync","Sync now")+orgButton("cloud","Use cloud")+orgButton("local","Keep this device")+'</div>'+
       '<details class="org-panel"><summary>Manage categories · '+categories.length+'</summary><div class="org-create"><input id="orgNewName" maxlength="80" placeholder="New category name" aria-label="New category name">'+orgButton("create","Create")+'</div>'+
       categories.map((c,i)=>'<div class="org-cat-row"><input data-org-name="'+escapeHTML(c.id)+'" aria-label="Name of '+escapeHTML(c.name)+'" maxlength="80" value="'+escapeHTML(c.name)+'">'+orgButton("rename","Rename",c.id)+orgButton("cat-up","↑",c.id,i===0,"Move "+c.name+" up")+orgButton("cat-down","↓",c.id,i===categories.length-1,"Move "+c.name+" down")+'</div>').join("")+'</details>'+
       '<div class="org-toolbar"><input id="orgSearch" type="search" placeholder="Find a website…" aria-label="Find a website" value="'+escapeHTML(managerQuery)+'"><select id="orgFilter" aria-label="Filter by category"><option value=""'+(!managerFilter?' selected':'')+'>All categories</option>'+categoryOptions(managerFilter)+'</select></div>'+
@@ -219,13 +220,14 @@
     // Do not silently show an arrangement that could not be saved.
     localStorage.setItem(organizer.key,JSON.stringify(next));
     undoOrganization=undo?organizer.clone(organization):null;
-    organization=next;refreshOrganization();managerMessage="Organization saved.";
+    organization=next;refreshOrganization();managerMessage="Organization saved.";if(sync)void sync.cycle();
   }
   function changeOrganization(action) { saveOrganization(organizer.edit(organization,action)); }
   function managerAction(button) {
     const action=button.dataset.orgAction,id=button.dataset.id;
     const details=[...document.querySelectorAll(".org-manager details")].map(x=>x.open);
     try {
+      if(["sync","cloud","local"].includes(action)){if(sync&&(action==="sync"||window.confirm(action==="cloud"?"Replace local organization with cloud?":"Replace cloud organization with this device?")))void sync.cycle(action==="sync"?"auto":action);return;}
       if(action==="select-visible"){managerItems().forEach(l=>managerSelected.add(l.id));}
       else if(action==="clear"){managerSelected.clear();}
       else if(action==="create")changeOrganization({type:"create",id:"custom-"+crypto.randomUUID(),name:$("#orgNewName").value});
@@ -380,4 +382,17 @@
   renderRequestCategories();
   $("#searchHint").textContent=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K";
   applyTheme();renderMain();
+  if(window.HubOrganizationSync && typeof window.fetch==="function"){
+    sync=window.HubOrganizationSync.create({
+      getLocal:latestOrganization,normalize:organizer.normalize,
+      isDefault:value=>JSON.stringify(value)===JSON.stringify(organizer.normalize(null)),
+      readMeta:()=>store.get("organization-sync-meta-v1",null),
+      writeMeta:meta=>localStorage.setItem("personal-hub:organization-sync-meta-v1",JSON.stringify(meta)),
+      applyLocal:next=>{localStorage.setItem(organizer.key,JSON.stringify(next));organization=next;undoOrganization=null;refreshOrganization();renderMain();},
+      status:message=>{syncMessage=message;const el=$("#orgCloudStatus");if(el)el.textContent=message;},
+      request:async(method,body)=>{const response=await window.fetch("/_hub-organization",{method,credentials:"same-origin",cache:"no-store",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});if(!response.ok){const error=Error("sync");error.status=response.status;throw error;}return response.json();}
+    });
+    void sync.cycle();window.addEventListener("focus",()=>void sync.cycle());window.addEventListener("online",()=>void sync.cycle());
+    window.setInterval(()=>{if(!document.hidden)void sync.cycle();},60000);
+  }
 })();

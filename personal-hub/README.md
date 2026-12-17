@@ -53,3 +53,17 @@ Open **Manage websites** in the sidebar. Move a link with its category dropdown;
 Organization is a versioned placement-only overlay in browser localStorage. The canonical link catalog, URLs, logos, IDs, favorites and recent history are not changed. Other tabs on the same origin receive storage updates. Export / Import transfers organization to a different browser or device; import replaces only organization and can be undone. There is no automatic cross-device cloud sync: this Hub has no dedicated persistent storage binding. Do not reuse another project's data or provision storage without separate authorization.
 
 R1 release remains on HOLD pending independent acceptance and any separately authorized cross-device cloud storage integration.
+
+## Optional automatic organization sync — isolated successor prototype
+
+The optional same-origin endpoint `/_hub-organization` uses the existing Hub password middleware and a dedicated, currently unconfigured `HUB_ORGANIZATION_DB` D1 binding. It only stores placement metadata; it never stores URLs, authentication secrets, favorites, or another project's data. No binding means local-only behavior and a clear status message. Never bind another project's database. No deployment, migration or resource creation is authorized by this source.
+
+For a separately approved, dedicated disposable database only, proposed initial schema:
+```sql
+CREATE TABLE hub_organization (
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ snapshot TEXT NOT NULL CHECK(length(snapshot)<=200000)
+);
+```
+Atomic insert/update with expected revision prevents stale writes. The client checks on load, focus, reconnect, edit and every 60 seconds while visible. Conflicts require an explicit choice (Use cloud or Keep this device); offline local changes are retained. Sync applies only to organization, not the canonical links or other preferences. Confirm the live account's cost limits before approving storage. Independent security/acceptance review and separate deployment approval remain required.
