@@ -521,7 +521,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     }
     const fields=[[catalog.t('collection'),nameFor(p.category)],['SKU',p.sku],[catalog.t('availability'),p.availability==='in_stock'?catalog.t('available'):p.availability==='out_of_stock'?catalog.t('sold'):p.availability]];
     for(const field of fields){let value=field[1];if(Array.isArray(value))value=value.join(', ');if(value)add('p',field[0]+': '+value,'glam-detail-field')}
-    detailRows(catalog.t('materials')+' & '+catalog.t('care'),[p.materials,p.care],true);
+    detailRows(catalog.t('materials'),[p.materials,p.care],true);
     const contact=tr('Contact GLAM via WhatsApp, email or in store','Kontaktoni GLAM në WhatsApp, me email ose në dyqan','Contatta GLAM su WhatsApp, via email o in boutique');
     detailRows(tr('Delivery','Dorëzimi','Consegna'),[contact]);
     detailRows(tr('Returns','Kthimet','Resi'),[tr('For exchanges within 7 days, keep the original tags and packaging. Hygiene exclusions apply. For defects or store errors, applicable rights remain unaffected.','Për ndërrime brenda 7 ditëve ruani etiketat dhe paketimin origjinal. Zbatohen përjashtime higjienike. Për defekte ose gabime të dyqanit ruhen të drejtat e zbatueshme.','Per cambi entro 7 giorni conserva le etichette e la confezione originali. Si applicano esclusioni igieniche. Restano salvi i diritti applicabili in caso di difetti o errori del negozio.'),contact]);

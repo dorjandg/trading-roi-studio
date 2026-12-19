@@ -134,3 +134,4 @@
 #glamProductDialog .glam-size-option:disabled{opacity:.45;cursor:not-allowed}
 #glamProductDialog .r20-related button{font-size:12px;padding:0}
 #glamProductDialog .r20-related{gap:10px}
+#glamProductDialog .r20-tray [hidden],#glamProductDialog .r20-note[hidden],#collectionProducts [hidden].glam-card-swatch,#collectionProducts .r20-more[hidden]{display:none!important}
