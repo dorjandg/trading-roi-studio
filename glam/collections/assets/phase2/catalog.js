@@ -169,6 +169,22 @@
     request ||= fetch('/api/catalog', { cache: 'no-store' }).then(async response => {
       if (!response.ok) throw new Error('Catalog unavailable');
       const data = await response.json();
+      // Only the dedicated preview build opts in. Never contact an editor from production.
+      const status=document.querySelector('[data-r20-preview]');
+      if(status&&(/^(?:[a-f0-9]{8}|glam-email-r20-isolated)\.glam-studio-preview\.pages\.dev$/.test(location.hostname)||location.hostname==='127.0.0.1')){
+        try{
+          const r=await fetch('https://glam-r20-edit.dorjan-gjoni-dg.workers.dev/selection',{
+            credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)
+          });
+          if(!r.ok)throw Error();
+          const {revision,featured,priorities}=await r.json();
+          if(!Number.isSafeInteger(revision)||!Array.isArray(featured)||featured.length!==8||
+             !Array.isArray(priorities)||priorities.length>8||
+             ![featured,priorities].every(list=>new Set(list.map(i=>i.id)).size===list.length&&list.every(i=>data.products.some(p=>p.id===i.id))))throw Error();
+          Object.assign(data,{featured,priorities});
+          status.textContent=revision?'Staff selection · '+revision:'Sample selection · 0';
+        }catch{status.textContent='Offline · sample selection'}
+      }
       if (!Array.isArray(data.products) || !Array.isArray(data.categories) ||
           data.products.some(p => !p || typeof p.id !== 'string' || typeof p.catalog_status !== 'string') ||
           data.categories.some(c => !c || typeof c.id !== 'string' || typeof c.name !== 'string')) {

@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS edits (
+ revision INTEGER PRIMARY KEY CHECK(revision>0),
+ selection TEXT NOT NULL CHECK(json_valid(selection)),
+ actor TEXT NOT NULL,
+ saved TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
