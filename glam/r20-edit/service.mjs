@@ -10,7 +10,7 @@ async function identity(request,settings){
     const [head,body,sig]=parts,header=parse(head);
     if(header.alg!=='RS256'||!header.kid)return;
     if(!keyCache||keyCache.until<Date.now()){
-      const r=await fetch(settings.issuer+'/cdn-cgi/access/certs',{redirect:'error'});
+      const r=await fetch(settings.issuer+'/cdn-cgi/access/certs',{redirect:'manual'});
       if(!r.ok)return;
       keyCache={keys:(await r.json()).keys,until:Date.now()+300000};
     }
