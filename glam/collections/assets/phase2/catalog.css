@@ -114,3 +114,23 @@
 .sold-r20 img{opacity:.68}
 .sold-r20 .info p+p{display:inline-block;border:1px solid;padding:4px 9px}
 @media(max-width:720px){.r20-featured>div,.r20-related{grid-template-columns:repeat(2,minmax(0,1fr))}.r20-related button:nth-child(n+3){display:none}.glam-search-toolbar>:first-child{flex-basis:100%}}
+.r20-find{display:flex;max-width:480px;margin:0 auto 28px;border-bottom:1px solid currentColor}
+.r20-find>*{background:transparent;color:inherit;border:0;font:16px Georgia;padding:12px}
+.r20-find input{flex:1;min-width:0}
+.r20-find button,.r20-bag button{cursor:pointer}
+#detail.all-r20 .glam-collection-intro,.all-r20 .glam-type-filters,[hidden].r20-bag,.r20-status[hidden]{display:none!important}
+#detail.all-r20 #collectionProducts{margin-top:16px}
+#detail .glam-search-toolbar select{max-width:100%;font-size:14px;padding:10px;border:1px solid #a68f86;color:inherit;background:transparent}
+#detail select option{background:#fff;color:#221d1f}
+#detail .glam-search-toolbar details{max-height:245px;overflow:auto}
+#detail .glam-search-toolbar details input{width:auto;height:auto;margin-right:8px}
+.r20-status{display:inline-block;background:#38252c;color:#fff;padding:6px 9px;font:600 12px/1.4 sans-serif}
+#glamProductDialog details.glam-detail-rows{border-top:1px solid #ab938961;padding:12px 0}
+#glamProductDialog details summary{list-style:none;text-transform:uppercase;font:13px/1.5 Georgia;letter-spacing:.06em}
+#glamProductDialog details summary::-webkit-details-marker{display:none}
+.r20-bag{padding:14px;border:1px solid #aa9088;margin:12px 0;overflow-wrap:anywhere}
+.r20-bag button{padding:6px 14px;background:none;border:none;color:inherit;font-size:20px}
+.r20-bag a,.r20-tray a,#glamProductDialog details a{color:inherit;text-decoration:underline}
+#glamProductDialog .glam-size-option:disabled{opacity:.45;cursor:not-allowed}
+#glamProductDialog .r20-related button{font-size:12px;padding:0}
+#glamProductDialog .r20-related{gap:10px}

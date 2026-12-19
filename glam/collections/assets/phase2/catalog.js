@@ -60,7 +60,7 @@
 
   const text = {
     coming: ['Coming Soon', 'Së shpejti', 'In arrivo'],
-    sold: ['Sold out', 'I shitur', 'Esaurito'],
+    sold: ['Out of Stock', 'Pa stok', 'Esaurito'],
     unavailable: ['Collections are temporarily unavailable. Please try again.', 'Koleksionet përkohësisht nuk janë të disponueshme. Ju lutemi provoni përsëri.', 'Le collezioni sono temporaneamente indisponibili. Riprova.'],
     loading: ['Loading collections…', 'Po ngarkohen koleksionet…', 'Caricamento delle collezioni…'],
     discover: ['Discover ↗', 'Zbulo ↗', 'Scopri ↗'],
@@ -174,7 +174,10 @@
           data.categories.some(c => !c || typeof c.id !== 'string' || typeof c.name !== 'string')) {
         throw new Error('Invalid catalog response');
       }
-      return { ...data, products: data.products.filter(p => ['published', 'sold_out'].includes(p.catalog_status)) };
+      const clean=v=>String(v||'').trim().replace(/hair acessories/ig,'Hair Accessories').replace(/home acessories/ig,'Home Accessories').replace(/shpewear/ig,'Shapewear');
+      const products=data.products.filter(p=>['published','sold_out'].includes(p.catalog_status)&&p.visible!==false&&p.visible!==0&&!p.coming_soon)
+        .map(p=>({...p,brand:clean(p.brand),product_type:clean(p.product_type)}));
+      return {...data,products,categories:data.categories.map(c=>({...c,name:clean(c.name)}))};
     });
     return request;
   }

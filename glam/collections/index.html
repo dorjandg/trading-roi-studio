@@ -209,6 +209,32 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   const tr=(en,sq,it)=>({sq,it}[document.documentElement.lang]||en);
   const sizesOf=p=>String(p.sizes||'').split(',').map(x=>x.trim()).filter(Boolean);
   const bag=new Map();
+  let priorities=[],links={};
+  const traySummary=document.createElement('details'),bagTitle=document.createElement('summary'),entries=document.createElement('div');
+  traySummary.className='r20-bag';traySummary.hidden=true;traySummary.append(bagTitle,entries);
+  const contactStock=()=>tr('Contact for availability','Kontaktoni për disponueshmërinë','Contattaci per la disponibilità');
+  const missingPhoto=()=>tr('Colour photo unconfirmed','Fotoja e ngjyrës nuk është konfirmuar','Foto colore non confermata');
+  function state(p,c){
+    if(productOutOfStock(p))return 2;
+    const sizes=sizesOf(p),keys=(sizes.length?sizes:['One size']).map(z=>p.variant_stock?.[JSON.stringify([c,z])]);
+    if(keys.every(x=>x==='out_of_stock'))return 2;
+    return keys.includes('in_stock')||p.availability==='in_stock'?0:1;
+  }
+  function priority(p){
+    const index=priorities.findIndex(item=>item.id===p.id&&(item.color?item.color===p.initial:p.primary));
+    return index<0?8:index;
+  }
+  function drawBasket(){
+    traySummary.hidden=!bag.size;bagTitle.textContent=tr('My enquiry','Kërkesa ime','Richiesta')+' ('+bag.size+')';
+    entries.replaceChildren();
+    for(const [key,value] of bag){
+      const row=document.createElement('p'),remove=document.createElement('button');remove.textContent='×';
+      remove.setAttribute('aria-label',tr('Remove','Hiq','Rimuovi')+' '+value);
+      remove.onclick=()=>{bag.delete(key);drawBasket()};row.append(value,remove);entries.append(row);
+    }
+    const send=document.createElement('a');send.textContent='WhatsApp ↗';send.target='_blank';send.rel='noopener';
+    send.href='https://wa.me/355694009617?text='+encodeURIComponent(tr('Hello GLAM','Përshëndetje GLAM','Salve GLAM')+'\n'+[...bag.values()].join('\n'));entries.append(send);
+  }
   function options(el,label,values,display=v=>v){
     const prev=el.value;
     el.setAttribute('aria-label',label);
@@ -217,7 +243,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   }
   const reset=document.createElement('button');reset.type='button';reset.className='glam-clear-filters';reset.textContent='Clear filters';reset.hidden=true;reset.onclick=()=>{search.value='';activeSub='';activeType='';brandsOn.clear();facets.forEach(el=>el.value='');render(active,false)};
   controls.append(reset);
-  box.append(heading,toolbar,sub,typeRow,controls,grid,more);detail.append(box);
+  box.append(heading,toolbar,sub,typeRow,controls,grid,more);detail.append(box);box.prepend(traySummary);
   brandSelect.addEventListener('change',()=>render(active,false));search.addEventListener('input',()=>render(active,false));
   const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
   function typeFor(p){
@@ -251,7 +277,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     limit=extend?limit+16:16;
     more.hidden=true;
     if(active!==id){activeSub='';activeType='';search.value='';brandsOn.clear();facets.forEach(el=>el.value='')}else if(resetBrand){brandsOn.clear();facets.forEach(el=>el.value='')}
-    active=id;grid.replaceChildren();
+    active=id;grid.replaceChildren();drawBasket();detail.classList.toggle('all-r20',id==='glam');
     brandSelect.setAttribute('aria-label',catalog.t('filterBrand'));
     search.placeholder=catalog.t('search');
     search.setAttribute('aria-label',catalog.t('search'));
@@ -271,7 +297,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     const categoryScoped=all.filter(p=>!activeSub||catalog.matches(p,activeSub,childDirectory));
     const types=[...new Set(categoryScoped.map(typeFor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     if(activeType&&!types.includes(activeType))activeType='';
-    typeRow.replaceChildren();typeRow.hidden=!types.length;
+    typeRow.replaceChildren();typeRow.hidden=id==='glam'||!types.length;
     for(const [label,value] of [[catalog.t('all'),''],...types.map(t=>[typeLabel(t),t])]){
       const button=document.createElement('button');button.type='button';button.className='subitem'+(activeType===value?' selected':'');button.textContent=label;button.setAttribute('aria-pressed',String(activeType===value));
       const number=document.createElement('span');number.className='sub-count';number.textContent=String(categoryScoped.filter(p=>!value||typeFor(p)===value).length);button.append(number);
@@ -290,7 +316,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
       row.append(check,brand);brandSelect.append(row);
     }
     brandSelect.hidden=!brands.length;
-    options(category,catalog.t('collection'),scoped.map(p=>p.category),nameFor);
+    options(category,catalog.t('collection'),scoped.map(typeFor),typeLabel);
     options(color,catalog.t('color'),scoped.flatMap(productColors));
     options(size,catalog.t('size'),scoped.flatMap(sizesOf));
     options(sort,tr('Sort','Rendit','Ordina'),['↑','↓','A–Z'],v=>v==='A–Z'?v:tr('Price ','Çmimi ','Prezzo ')+v);
@@ -298,22 +324,33 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     const rank=p=>productOutOfStock(p)?2:p.availability==='in_stock'?0:1;
     const groups=new Map();
     const matches=scoped.filter(p=>(!brandsOn.size||brandsOn.has(p.brand))&&searchMatches(p,search.value)
-      &&(!category.value||p.category===category.value)&&(!color.value||productColors(p).includes(color.value))
+      &&(!category.value||typeFor(p)===category.value)&&(!color.value||productColors(p).includes(color.value))
       &&(!size.value||sizesOf(p).includes(size.value))).flatMap(p=>{
-        const verified=productColors(p).filter(c=>colorPhotosFor(p,c).length&&sizesOf(p).some(z=>p.variant_stock?.[JSON.stringify([c,z])]==='in_stock'));
-        const key=[rank(p),p.brand,p.category].join('|');
-        return (color.value?[color.value]:verified.length?verified:['']).map(c=>{
+        const available=productColors(p).filter(c=>state(p,c)===0&&(!size.value||p.variant_stock?.[JSON.stringify([c,size.value])]!=='out_of_stock'));
+        if(size.value&&productColors(p).length&&!available.length&&p.availability==='in_stock')return [];
+        const promoted=priorities.find(item=>item.id===p.id)?.color;
+        if(available.includes(promoted))available.unshift(...available.splice(available.indexOf(promoted),1));
+        const seen=new Set();
+        const verified=available.filter(c=>{
+          const photo=colorPhotosFor(p,c)[0];
+          if(!photo||seen.has(photo)||p.photo_verified?.[c]===false)return false;
+          seen.add(photo);return true;
+        });
+        if(size.value&&color.value&&p.variant_stock?.[JSON.stringify([color.value,size.value])]==='out_of_stock')return [];
+        const key=[rank(p),p.brand].join('|');
+        return (color.value?[color.value]:verified.length?verified:[available[0]||productColors(p)[0]||'']).map((c,j)=>{
           const i=groups.get(key)||0;groups.set(key,i+1);
-          return {...p,initial:c,position:i};
+          return {...p,initial:c,primary:j===0,position:i};
         });
       }).sort((a,b)=>sort.value==='A–Z'?a.name.localeCompare(b.name):sort.value?
-        (Number(a.price)-Number(b.price))*(sort.value==='↑'?1:-1):rank(a)-rank(b)||a.position-b.position);
+        (Number(a.color_prices?.[a.initial]??a.price)-Number(b.color_prices?.[b.initial]??b.price))*(sort.value==='↑'?1:-1):state(a,a.initial)-state(b,b.initial)||priority(a)-priority(b)||a.position-b.position);
     more.textContent=tr('Load More','Shfaq më shumë','Carica altri');
     more.hidden=matches.length<=limit;
     count.textContent=matches.length+' '+catalog.t(matches.length===1?'piece':'pieces');
     if(!matches.length){const p=document.createElement('p');p.className='empty';p.textContent=catalog.t(loadFailed?'unavailable':!loaded?'loadingProducts':search.value.trim()||activeType||activeSub||brandsOn.size?'noMatches':'noProducts');grid.append(p);return}
     for(const p of matches.slice(0,limit)){
       const card=document.createElement('article');card.className='product-card';
+      const price=document.createElement('p'),badge=document.createElement('span');badge.className='r20-status';
       const colors=productColors(p),base=basePhotos(p);let selected=0,start=null,suppressClick=false,photos=[],photoIndex=0,assignedPhoto=false;
       const media=document.createElement('button');media.type='button';media.className='glam-card-media';media.setAttribute('aria-label',catalog.t('details')+' '+(p.name||'product'));
       const img=document.createElement('img');img.alt=p.name||catalog.t('product');img.loading='lazy';img.draggable=false;
@@ -334,10 +371,14 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
       }
       function selectColor(i){
         selected=colors.length?(i+colors.length)%colors.length:0;
-        const color=colors[selected]||'',preferred=colorPhotosFor(p,color);
+        const color=colors[selected]||'',preferred=p.photo_verified?.[color]===false?[]:colorPhotosFor(p,color);
+        price.textContent=catalog.money(p,color);
+        const status=state(p,color);
+        badge.hidden=status===0;badge.textContent=status===2?catalog.t('sold'):contactStock();
+        card.classList.toggle('sold-r20',status===2);
         assignedPhoto=!!preferred.length||(colors.length<=1&&!!base.length);
-        photos=preferred.length?preferred:colors.length<=1?base:base.slice(0,1);
-        note.hidden=assignedPhoto||colors.length<2;note.textContent='Photo for this color not assigned';
+        photos=preferred.length?preferred:colors.length<=1?base:photoUrls(p.image_url);
+        note.hidden=assignedPhoto||colors.length<2;note.textContent=missingPhoto();
         label.textContent=colors.length?colourLabel(p,color):'';
         label.title=colors.length?colors.length+' '+catalog.t('productColors'):'';
         for(const [j,swatch] of Array.from(swatches.children).entries())swatch.setAttribute('aria-pressed',String(j===selected));
@@ -347,7 +388,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
       img.onerror=()=>{img.hidden=true;placeholder.hidden=false};img.onload=()=>{img.hidden=false;placeholder.hidden=true};
       for(const [i,color] of colors.entries()){
         const swatch=swatchButton(p,color,'glam-card-swatch');
-        swatch.addEventListener('click',()=>selectColor(i));swatches.append(swatch)
+        if(colors.length>1&&(!colorPhotosFor(p,color).length||p.photo_verified?.[color]===false)){swatch.hidden=true;swatch.disabled=true}swatch.addEventListener('click',()=>selectColor(i));swatches.append(swatch)
       }
       if(colors.length){chooser.append(swatches,label);card.append(chooser)}
       selectColor(Math.max(0,colors.indexOf(p.initial)));
@@ -360,9 +401,9 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
       const info=document.createElement('div');info.className='info';
       const brand=document.createElement('small');brand.textContent=(p.brand||'GLAM')+(p.reference_only?' · '+catalog.t('reference'):'');
       const name=document.createElement('strong');name.textContent=p.name||catalog.t('product');
-      const price=document.createElement('p');price.textContent=catalog.money(p);
+      
       info.append(brand,name,price);
-      if(productOutOfStock(p)){card.classList.add("sold-r20");const sold=document.createElement('p');sold.textContent=catalog.t('sold');info.append(sold)}
+      info.append(badge);
       if(p.source_url){const link=document.createElement('a');link.href=p.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=catalog.t('manufacturer');info.append(link)}
       card.append(info);grid.append(card);
     }
@@ -397,8 +438,11 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     photo.addEventListener('pointercancel',()=>{pointer=null});
     photo.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}});
     function changePhoto(){
-      const preferred=colorPhotosFor(p,selectedColor);
-      list=preferred.length?preferred:imageList;thumbs.replaceChildren();
+      const preferred=p.photo_verified?.[selectedColor]===false?[]:colorPhotosFor(p,selectedColor);
+      let warning=gallery.querySelector('.r20-note');
+      if(!warning){warning=document.createElement('p');warning.className='r20-note';gallery.append(warning)}
+      warning.hidden=!!preferred.length||colors.length<2;warning.textContent=missingPhoto();
+      list=preferred.length?preferred:colors.length>1?[]:imageList;thumbs.replaceChildren();
       list.forEach((url,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',catalog.t('viewPhoto')+' '+(i+1));b.onclick=()=>show(i);thumbs.append(b)});
       thumbs.hidden=list.length<2;show(0);
     }
@@ -412,7 +456,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     if(p.price!==undefined&&p.price!=='')headingAdd('strong',catalog.money(p),'glam-detail-price');
     function detailRows(title,values,care=false){
       const parts=values.flatMap(v=>Array.isArray(v)?v:[v]).filter(v=>v!=null&&String(v).trim()).flatMap(v=>String(v).split(/\s*[•\n;]+\s*|\s+\/\s+/)).map(v=>v.trim()).filter(Boolean);
-      if(!parts.length)return;
+      if(!parts.length)parts.push(tr('Ask GLAM for details','Pyetni GLAM për detaje','Chiedi dettagli a GLAM'));
       const section=document.createElement('details');section.className='glam-detail-rows';
       const h=document.createElement('summary');h.textContent=title;section.append(h);
       for(const value of parts){
@@ -461,7 +505,7 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
         stockMessage.replaceChildren();
         const message=document.createElement('span');
         message.textContent=availableCount?(selectedSize?catalog.t('selected')+': '+(selectedSize==='One size'?catalog.t('oneSize'):selectedSize):catalog.t('selectSize')):(p.catalog_status==='sold_out'||p.availability==='out_of_stock'?catalog.t('sold'):catalog.t('soldColor'));
-        stockMessage.append(message);
+        if(state(p,selectedColor)===1)message.textContent=contactStock();stockMessage.append(message);
         if(availableCount&&availableCount<availableSizes.length){
           const legend=document.createElement('span');legend.className='glam-stock-legend';legend.textContent=catalog.t('sizeLegend');stockMessage.append(legend);
         }
@@ -473,14 +517,18 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
         for(const color of colors){const button=swatchButton(p,color,'glam-detail-swatch');button.onclick=()=>{selectedColor=color;selectedSize='';changePhoto();selectedLabel.textContent=colourLabel(p,color);for(const b of colorRow.children)b.setAttribute('aria-pressed',String(b===button));updateStock()};button.setAttribute('aria-pressed',String(color===selectedColor));colorRow.append(button)}
         const colorLine=document.createElement('div');colorLine.className='glam-detail-color-line';colorLine.append(colorRow,selectedLabel);selector.append(colorLine);
       }
-      const sizeHeading=document.createElement('p');sizeHeading.textContent=catalog.t('size');selector.append(sizeHeading,sizeRow,stockMessage);info.append(selector);updateStock();
+      const sizeHeading=document.createElement('p');sizeHeading.textContent=catalog.t('size');selector.append(sizeHeading,sizeRow,stockMessage);info.prepend(selector);updateStock();
     }
     const fields=[[catalog.t('collection'),nameFor(p.category)],['SKU',p.sku],[catalog.t('availability'),p.availability==='in_stock'?catalog.t('available'):p.availability==='out_of_stock'?catalog.t('sold'):p.availability]];
     for(const field of fields){let value=field[1];if(Array.isArray(value))value=value.join(', ');if(value)add('p',field[0]+': '+value,'glam-detail-field')}
     detailRows(catalog.t('materials')+' & '+catalog.t('care'),[p.materials,p.care],true);
-    const contact=tr('Contact GLAM via WhatsApp or in store','Kontaktoni GLAM në WhatsApp ose në dyqan','Contatta GLAM su WhatsApp o in boutique');
+    const contact=tr('Contact GLAM via WhatsApp, email or in store','Kontaktoni GLAM në WhatsApp, me email ose në dyqan','Contatta GLAM su WhatsApp, via email o in boutique');
     detailRows(tr('Delivery','Dorëzimi','Consegna'),[contact]);
-    detailRows(tr('Returns','Kthimet','Resi'),[contact]);
+    detailRows(tr('Returns','Kthimet','Resi'),[tr('For exchanges within 7 days, keep the original tags and packaging. Hygiene exclusions apply. For defects or store errors, applicable rights remain unaffected.','Për ndërrime brenda 7 ditëve ruani etiketat dhe paketimin origjinal. Zbatohen përjashtime higjienike. Për defekte ose gabime të dyqanit ruhen të drejtat e zbatueshme.','Per cambi entro 7 giorni conserva le etichette e la confezione originali. Si applicano esclusioni igieniche. Restano salvi i diritti applicabili in caso di difetti o errori del negozio.'),contact]);
+    for(const panel of [...info.querySelectorAll('details')].slice(-2)){
+      const email=document.createElement('a');email.href='mailto:info@glam-lingerie.com';email.textContent='info@glam-lingerie.com';
+      panel.append(email,document.createElement('br'),'Blv. Bajram Curri, Tirana');
+    }
     if(p.reference_only)add('p',catalog.t('referenceOnly'),'glam-detail-note');
     if(p.source_url){const a=document.createElement('a');a.href=p.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=catalog.t('manufacturer')+' ↗';info.appendChild(a)}
     const actions=document.createElement('div');actions.className='glam-product-actions';
@@ -493,23 +541,25 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     addBag.textContent=tr('Add to enquiry','Shto në kërkesë','Aggiungi alla richiesta');
     clearBag.textContent=catalog.t('reset');
     const updateBag=()=>{
-      sendBag.hidden=clearBag.hidden=!bag.size;
+      drawBasket();sendBag.hidden=clearBag.hidden=!bag.size;
       sendBag.textContent='WhatsApp ('+bag.size+')';
       sendBag.href='https://wa.me/355694009617?text='+encodeURIComponent(words[2]+[...bag.values()].join('\n'));
     };
-    addBag.onclick=()=>{bag.set(JSON.stringify([p.id,selectedColor,selectedSize]),[p.name,p.sku,selectedColor,selectedSize].filter(Boolean).join(' · '));updateBag()};
+    addBag.onclick=()=>{bag.set(JSON.stringify([p.id,selectedColor,selectedSize]),[p.name,p.sku?'SKU '+p.sku:'ID '+p.id,selectedColor,selectedSize].filter(Boolean).join(' · '));updateBag()};
     clearBag.onclick=()=>{bag.clear();updateBag()};
-    refreshEnquiry=()=>{syncEnquiry();addBag.disabled=productOutOfStock(p)||(sizes.length>0&&!selectedSize);
+    refreshEnquiry=()=>{syncEnquiry();addBag.disabled=state(p,selectedColor)===2||(sizes.length>0&&!selectedSize);
       const price=heading.querySelector('.glam-detail-price');if(price)price.textContent=catalog.money(p,selectedColor,selectedSize)};
     refreshEnquiry();updateBag();
     const tray=document.createElement('div');tray.className='r20-tray';tray.append(addBag,sendBag,clearBag);info.append(tray);
+    const manual=links[p.id]||p.related_ids||[];
+    const score=q=>manual.includes(q.id)?manual.indexOf(q.id):100+(q.brand===p.brand?0:2)+(typeFor(q)===typeFor(p)?0:1);
     const related=document.createElement('div');related.className='r20-related';
-    for(const item of products.filter(q=>q.id!==p.id&&q.availability==='in_stock'&&!productOutOfStock(q)&&(q.brand===p.brand||q.category===p.category)&&basePhotos(q).length).slice(0,4)){
-      const btn=document.createElement('button'),img=new Image();img.src=basePhotos(item)[0];img.alt='';btn.append(img,item.name);btn.onclick=()=>{dialog.close();showDetails(item)};related.append(btn)
+    for(const item of products.filter(q=>q.id!==p.id&&(!p.sku||p.sku!==q.sku)&&q.availability==='in_stock'&&!productOutOfStock(q)&&(manual.includes(q.id)||q.brand===p.brand||typeFor(q)===typeFor(p))&&basePhotos(q).length).sort((a,b)=>score(a)-score(b)).slice(0,4)){
+      const btn=document.createElement('button'),img=new Image();img.src=basePhotos(item)[0];img.alt='';btn.append(img,item.name,document.createElement('br'),catalog.money(item));btn.onclick=()=>{dialog.close();showDetails(item)};related.append(btn)
     }
     if(related.childElementCount){add('h3',tr('You may also like','Mund t’ju pëlqejnë','Potrebbe piacerti'));info.append(related)}
     const ask=document.createElement('button');ask.type='button';ask.className='glam-detail-enquire glam-ask-ai-action';ask.setAttribute('aria-label',words[1]);ask.title=words[1];const aiMark=document.createElement('span');aiMark.className='glam-ask-ai-mark';aiMark.setAttribute('aria-hidden','true');aiMark.textContent='g.';const aiText=document.createElement('span');aiText.textContent=words[1];ask.append(aiMark,aiText);ask.addEventListener('click',()=>{if(typeof window.glamConciergeOpen==='function'){dialog.close();window.glamConciergeOpen({productId:p.id,color:selectedColor,size:selectedSize})}});
-    actions.append(enquire,ask);heading.append(actions);wrap.append(heading);
+    actions.append(enquire,ask);const variant=info.querySelector('.glam-variant-selector');if(variant)variant.after(actions);else info.prepend(actions);wrap.append(heading);
     wrap.appendChild(info);dialog.appendChild(wrap);dialog.showModal();
   }
   window.glamRenderCollectionProducts=render;
@@ -518,6 +568,8 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
   Promise.all([catalog.load(),colourReady]).then(([data]) => {
     colourRecords=Object.values(data.colourStudio||{});
     products = data.products;
+    priorities=(data.priorities||[]).filter(v=>products.some(p=>p.id===v.id)).slice(0,8);
+    links=data.related||{};
     collectionProducts = products;
     loaded = true;
     applyDirectory(data.categories);
@@ -525,7 +577,9 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
     if (selected && (collections.some(c => c.id === selected) || childDirectory.has(selected))) openCollection(selected);
     else if (selected) back();
     else if (active) render(active, false);
-    const requested=new URLSearchParams(location.search).get('product');const found=requested&&products.find(p=>p.id===requested);if(found)showDetails(found);
+    const query=new URLSearchParams(location.search).get('q');
+    if(query&&selected){search.value=query;render(selected,false)}
+    const requested=new URLSearchParams(location.search).get('product');const found=requested&&products.find(p=>p.id===requested);if(found)showDetails(found,new URLSearchParams(location.search).get('color'));
   }).catch(() => {
     loadFailed = true;
     catalogFailed = true;
@@ -543,4 +597,4 @@ document.getElementById('return').onclick=back;window.addEventListener('popstate
  <form class="glam-ai-form" id="glamAiForm"><input class="glam-ai-input" id="glamAiInput" maxlength="700" autocomplete="off" placeholder="Your message..." aria-label="Your message" required><button class="glam-ai-send" type="submit" aria-label="Send message">↗</button></form>
  <div class="glam-ai-foot">Need personal assistance? <a href="https://wa.me/355694009617?text=Hello%20GLAM!%20I'd%20like%20some%20information%2C%20please." target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></div>
 </section>
-<script src="/collections/assets/phase3/catalogue-assistant-r191-d535af2ee921.js" defer></script></body></html>
+<script src="/collections/assets/phase3/catalogue-assistant-r20.js" defer></script></body></html>
