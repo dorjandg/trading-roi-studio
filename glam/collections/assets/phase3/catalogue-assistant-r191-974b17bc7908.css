@@ -1,0 +1,63 @@
+/* Keep product identity and gallery visible, scroll only product details. */
+#glamProductDialog[open]{overflow:hidden}
+#glamProductDialog .glam-detail-close{position:absolute;top:8px;right:8px;float:none;margin:0;z-index:5}
+#glamProductDialog .glam-detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px 24px;box-sizing:border-box;height:min(88dvh,800px);padding:24px;overflow:hidden}
+#glamProductDialog .glam-detail-gallery{grid-column:1;grid-row:1/3;align-self:start;min-height:0;min-width:0}
+#glamProductDialog .glam-detail-photo{max-height:min(68dvh,650px)}
+#glamProductDialog .glam-detail-heading{grid-column:2;grid-row:1;min-width:0;padding-right:35px;border-bottom:1px solid var(--line,#54484b);padding-bottom:10px}
+#glamProductDialog .glam-detail-heading h2{font:clamp(21px,2.7vw,36px)/1.14 Georgia,serif;margin:5px 0 6px;overflow-wrap:anywhere}
+#glamProductDialog .glam-detail-heading .glam-detail-price{margin:5px 0 9px}
+#glamProductDialog .glam-detail-info{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;min-width:0;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:10px}
+#glamProductDialog .glam-detail-info:focus-visible{outline:1px solid var(--accent,#c9a99f);outline-offset:-1px}
+#glamProductDialog .glam-product-actions{display:flex;gap:7px;flex-wrap:wrap}
+#glamProductDialog .glam-product-actions .glam-detail-enquire{flex:1;min-width:0;margin:0;padding:8px 9px;border:1px solid var(--line,#ad8e84);color:inherit;background:transparent;text-align:center;font:12px/1.4 Arial,sans-serif;cursor:pointer;text-decoration:none}
+#glamProductDialog .glam-product-actions .glam-detail-enquire:hover{border-color:var(--accent,#c9a99f)}
+@media(max-width:650px){#glamProductDialog .glam-detail-layout{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr);padding:12px;gap:6px;height:min(92dvh,800px)}#glamProductDialog .glam-detail-gallery{grid-column:1;grid-row:1;justify-self:center;width:100%}#glamProductDialog .glam-detail-photo{max-height:25dvh;object-fit:contain}#glamProductDialog .glam-detail-heading{grid-column:1;grid-row:2;padding-right:0;padding-bottom:6px}#glamProductDialog .glam-detail-heading h2{font-size:clamp(17px,5vw,23px);margin:3px 0}#glamProductDialog .glam-detail-heading .glam-detail-price{font-size:14px;margin:3px 0 5px}#glamProductDialog .glam-detail-info{grid-column:1;grid-row:3;padding-right:4px}#glamProductDialog .glam-swipe-dots{margin:0}#glamProductDialog .glam-product-actions .glam-detail-enquire{padding:5px 7px}}
+.glam-ai-panel .glam-ai-bubble{white-space:pre-wrap;overflow-wrap:anywhere}
+.glam-assistant-context{display:flex;align-items:center;gap:8px;padding:8px 16px;font:11px/1.4 Arial,sans-serif;border-bottom:1px solid #e5d9d3}
+.glam-assistant-context[hidden]{display:none}
+.glam-assistant-context span{flex:1;min-width:0;overflow-wrap:anywhere}
+.glam-assistant-context button,.glam-assistant-links button,.glam-ai-bubble>button{background:transparent;border:1px solid #d9c9c3;color:#665451;padding:5px 8px;font:11px Arial,sans-serif;cursor:pointer}
+.glam-assistant-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.glam-assistant-links a{color:inherit;border:1px solid #d9c9c3;padding:4px 7px;text-decoration:none;font-size:11px}
+.glam-assistant-results{display:grid;gap:6px;margin:8px 0}
+.glam-assistant-product{display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit;border:1px solid #e5d9d3;padding:6px}
+.glam-assistant-product img{width:45px;height:58px;object-fit:contain;background:#eee5e1}
+.glam-assistant-product div{display:grid;gap:2px;min-width:0}
+.glam-assistant-product small,.glam-assistant-product span{font-size:10px}
+.glam-assistant-product strong{font-size:11px}
+.glam-ai-quick{flex-wrap:wrap}
+
+/* R18.3: smaller matched contact actions. */
+#glamProductDialog .glam-product-actions{justify-content:flex-start;align-items:center;gap:6px}
+#glamProductDialog .glam-product-actions .glam-detail-enquire{display:inline-flex;align-items:center;justify-content:center;flex:0 1 106px;width:106px;max-width:calc((100% - 6px)/2);height:30px;min-height:30px;padding:0 6px;gap:5px;box-sizing:border-box;border-radius:4px;white-space:nowrap;font:500 11px/1.2 Arial,sans-serif}
+#glamProductDialog .glam-whatsapp-action svg{width:16px;height:16px;display:block;flex:none}
+#glamProductDialog .glam-ask-ai-mark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;font:900 18px/1 Georgia,serif;letter-spacing:-.08em}
+#glamProductDialog .glam-product-actions .glam-detail-enquire:focus-visible{outline:2px solid var(--accent,#c9a99f);outline-offset:2px}
+
+/* Compact catalogue question chips; retain visible focus and text. */
+.glam-ai-panel .glam-ai-quick button{padding:5px 8px!important;font-size:11px!important;line-height:1.25!important}
+
+/* R19 compact contextual replies */
+.glam-assistant-question{flex:0 0 auto;padding:7px 16px;font:600 12px/1.35 Arial,sans-serif;border-bottom:1px solid #e5d9d3;max-height:3.8em;overflow:auto;overflow-wrap:anywhere;color:inherit;background:color-mix(in srgb,currentColor 4%,transparent)}
+.glam-assistant-question[hidden],.glam-assistant-extra[hidden]{display:none!important}
+.glam-assistant-extra{margin-top:8px;padding:8px 0;border-top:1px solid #d9c9c3;white-space:pre-wrap;font-size:11px;line-height:1.55}
+.glam-ai-bubble>button{margin-top:6px}
+.glam-ai-panel .glam-ai-messages{gap:9px;min-height:0}
+
+/* R19.1: product identity thumbnail and visibly distinct disclosure controls. */
+.glam-ai-panel .glam-assistant-answer-product{margin:8px 0 2px;min-width:0;gap:10px;padding:7px;border-radius:3px;white-space:normal}
+.glam-ai-panel .glam-assistant-answer-product img{width:56px;height:72px;flex:none;object-fit:contain}
+.glam-ai-panel .glam-assistant-answer-product strong{font-size:12px;font-weight:600;line-height:1.35}
+.glam-ai-panel .glam-assistant-product-view{font-size:10px;color:#665451;text-decoration:underline;text-underline-offset:2px}
+.glam-ai-panel button.glam-assistant-disclosure{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:29px;padding:6px 10px!important;border:1px solid #76625b!important;border-radius:4px;background:#665451!important;color:#fff!important;font:600 11px/1.2 Arial,sans-serif!important;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
+.glam-ai-panel button.glam-assistant-disclosure::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-3px}
+.glam-ai-panel button.glam-assistant-disclosure[aria-expanded="true"]::after{transform:rotate(225deg);margin-top:3px}
+.glam-ai-panel button.glam-assistant-disclosure[hidden]{display:none!important}
+.glam-ai-panel button.glam-assistant-disclosure:hover{background:#4f403b!important}
+.glam-ai-panel button.glam-assistant-disclosure:focus-visible,.glam-ai-panel .glam-assistant-answer-product:focus-visible{outline:2px solid #76625b;outline-offset:2px}
+.glam-ai-panel .glam-assistant-menu-toggle{border-style:solid}
+.glam-ai-panel .glam-assistant-extra{display:grid;gap:7px;padding:9px 10px;background:#eee8e4;border:1px solid #e0d5ce;border-radius:3px;white-space:normal}
+.glam-ai-panel .glam-assistant-extra[hidden]{display:none!important}
+.glam-ai-panel .glam-assistant-extra-row{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.glam-ai-panel .glam-assistant-extra-row strong{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#665451}

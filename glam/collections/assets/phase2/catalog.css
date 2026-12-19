@@ -92,3 +92,25 @@
   .glam-collection-intro { grid-template-columns: minmax(0, 1fr); }
   .glam-collection-intro .inquire { justify-self: start; }
 }
+
+.r20-featured{padding:5vw;text-align:center}
+.r20-featured h2{font:clamp(32px,5vw,62px) Georgia,serif;margin-bottom:32px}
+.r20-featured>div,.r20-related{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,2vw,30px)}
+.r20-featured img,.r20-related img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;margin-bottom:12px}
+.r20-featured a,.r20-related button{color:inherit;text-decoration:none}
+.r20-featured span,.product-card .info strong{display:block;font:normal clamp(15px,1.45vw,22px)/1.3 Georgia,serif!important;margin:8px 0}
+.product-card .info p:first-of-type,.glam-detail-price,.r20-featured b{font:700 15px/1.5 Georgia,serif!important;white-space:nowrap}
+.r20-more:not([hidden]){display:block;margin:32px auto;width:fit-content;border:1px solid currentColor;padding:14px 36px;font:16px Georgia,serif;letter-spacing:.05em;color:inherit;background:transparent;cursor:pointer}
+.glam-search-toolbar{display:flex!important;flex-wrap:wrap;align-items:flex-start}
+.glam-search-toolbar>*{min-width:0;max-width:100%;flex:1 1 135px}
+.glam-search-toolbar details,.r20-tray>*{padding:10px;border:1px solid #b7998c;background:transparent;color:inherit}
+.glam-search-toolbar details label{display:block;padding:6px;cursor:pointer}
+.glam-search-toolbar details input{width:auto;margin-right:8px}
+.glam-detail-rows summary,details summary{cursor:pointer}
+.glam-detail-rows summary:after{content:' +';float:right}
+.glam-detail-rows[open] summary:after{content:' −'}
+.r20-tray{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.r20-related button{border:none;background:none;cursor:pointer;overflow-wrap:anywhere}
+.sold-r20 img{opacity:.68}
+.sold-r20 .info p+p{display:inline-block;border:1px solid;padding:4px 9px}
+@media(max-width:720px){.r20-featured>div,.r20-related{grid-template-columns:repeat(2,minmax(0,1fr))}.r20-related button:nth-child(n+3){display:none}.glam-search-toolbar>:first-child{flex-basis:100%}}

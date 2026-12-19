@@ -198,5 +198,11 @@
     root.replaceChildren(p);
   }
 
-  window.glamCatalog = { editorial, label, t, cover, matches, order, isSoldOut, load, comingSoon, message };
+  function money(p,color='',size=''){
+    const raw=p.variant_prices?.[JSON.stringify([color,size])]??p.color_prices?.[color]??p.price;
+    if(raw==null||raw==='')return '';
+    const n=Number(raw);
+    return (Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:2}):String(raw))+' '+(p.currency||'ALL');
+  }
+  window.glamCatalog = { money, editorial, label, t, cover, matches, order, isSoldOut, load, comingSoon, message };
 })();
