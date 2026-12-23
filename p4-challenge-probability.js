@@ -1,0 +1,50 @@
+// P4 calculator: closed-trade probability model. Pure, deterministic, no network.
+(function(root){
+  'use strict';
+  function calculate(x) {
+    const cents = v => {
+      if (!Number.isFinite(v) || v <= 0 || v > 1e7 || Math.abs(v*100-Math.round(v*100)) > 1e-6) throw Error('Enter positive dollar amounts, up to $10 million and at most two decimals.');
+      return Math.round(v*100);
+    };
+    const loss=cents(x.loss), win=cents(x.win), target=cents(x.target), dd=cents(x.drawdown), daily=cents(x.dailyLoss);
+    if (!Number.isFinite(x.wr)||x.wr<0||x.wr>100) throw Error('Win rate must be 0–100%.');
+    if (!Number.isInteger(x.days)||x.days<1||x.days>100||!Number.isInteger(x.trades)||x.trades<1||x.trades>20) throw Error('Use 1–100 days and 1–20 trades per day.');
+    if (!['static','eod','close'].includes(x.mode)||!['fail','stop'].includes(x.dailyMode)) throw Error('Select valid loss rules.');
+    const p=x.wr/100, cap=500000;
+    let operations=0, passed=0, failed=0, states=new Map([['0,0', [0,0,1]]]);
+    const add=(map,b,h,m)=>{const k=b+','+h, prior=map.get(k);if(prior)prior[2]+=m;else map.set(k,[b,h,m]);};
+    // At day boundaries state is (net P/L, high-water mark). Each day's starting P/L
+    // is retained separately so daily limits reset independently of the trailing floor.
+    for(let d=0;d<x.days && states.size;d++){
+      const next=new Map();
+      for(const [start,peak,mass] of states.values()){
+        let intra=new Map();add(intra,start,peak,mass);
+        for(let t=0;t<x.trades && intra.size;t++){
+          const more=new Map();
+          for(const [b,h,m] of intra.values()){
+            for(const [delta,q] of [[win,p],[-loss,1-p]]){
+              if(q===0)continue;
+              if(++operations>cap)throw Error('Too many exact paths. Reduce days or trades/day to calculate.');
+              const v=b+delta, prob=m*q, today=v-start;
+              const floor=x.mode==='static'?-dd:h-dd;
+              // Breach takes priority over passing at the same trade close.
+              if(v<=floor || today < -daily || (today===-daily && x.dailyMode==='fail')){failed+=prob;continue;}
+              if(v>=target){passed+=prob;continue;}
+              const high=x.mode==='close'?Math.max(h,v):h;
+              const stop=today===-daily && x.dailyMode==='stop';
+              if(stop||t===x.trades-1)add(next,v,x.mode==='eod'?Math.max(high,v):high,prob);
+              else add(more,v,high,prob);
+            }
+          }
+          intra=more;
+        }
+      }
+      states=next;
+    }
+    const pending=[...states.values()].reduce((n,s)=>n+s[2],0);
+    if(Math.abs(passed+failed+pending-1)>1e-8)throw Error('Probability totals did not reconcile.');
+    return {passed,failed,pending,rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
+  }
+  if(typeof module==='object' && module.exports)module.exports={calculate};
+  else root.P4ChallengeProbability=Object.freeze({calculate});
+})(typeof globalThis==='object'?globalThis:this);
