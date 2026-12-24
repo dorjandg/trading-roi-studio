@@ -139,16 +139,23 @@ function setPhaseValue(id,value){
     phasePrecision.set(id,{raw,display:field.value});
   }
 }
-const key=()=>['p4cost-v1',el('person').value,el('firm').value].join(':');const firmDefaults={Lucid:{c1:'100',c3:'0'}};const selectionKey='p4cost-v1:selection';function rememberSelection(){try{localStorage.setItem(selectionKey,JSON.stringify({person:el('person').value,firm:el('firm').value}))}catch(e){el('saveStatus').textContent='Browser storage unavailable — changes may not persist'}}function restoreSelection(){try{const selected=JSON.parse(localStorage.getItem(selectionKey)||'null');if(selected&&typeof selected==='object'){['person','firm'].forEach(id=>{const value=selected[id];if(typeof value==='string'&&Array.from(el(id).options).some(option=>option.value===value))el(id).value=value})}}catch(e){}}function load(){let data={};try{data=JSON.parse(localStorage.getItem(key())||'{}')}catch(e){}const firm=el('firm').value;const preset=firmDefaults[firm]||{};editable.forEach(id=>{let saved=Object.prototype.hasOwnProperty.call(data,id)?data[id]:undefined;if(firm==='Lucid'&&((id==='c1'&&['50','140.4','140.40'].includes(String(saved)))||(id==='c3'&&String(saved)==='150')))saved=undefined;setPhaseValue(id,saved!==undefined?saved:(preset[id]??defaults[id]))});loadColumns();renderStrategies();loadAdvanced();loadTradePrefs();calc()}function save(){try{localStorage.setItem(key(),JSON.stringify(Object.fromEntries(editable.map(id=>[id,phaseValue(id)]))));el('saveStatus').textContent='Saved locally: '+el('person').value+' / '+el('firm').value}catch(e){el('saveStatus').textContent='Browser storage unavailable — changes may not persist'}}
+const key=()=>['p4cost-v1',el('person').value,el('firm').value].join(':');const firmDefaults={Lucid:{c1:'100',c3:'0'}};const selectionKey='p4cost-v1:selection';function rememberSelection(){try{localStorage.setItem(selectionKey,JSON.stringify({person:el('person').value,firm:el('firm').value}))}catch(e){el('saveStatus').textContent='Browser storage unavailable — changes may not persist'}}function restoreSelection(){try{const selected=JSON.parse(localStorage.getItem(selectionKey)||'null');if(selected&&typeof selected==='object'){['person','firm'].forEach(id=>{const value=selected[id];if(typeof value==='string'&&Array.from(el(id).options).some(option=>option.value===value))el(id).value=value})}}catch(e){}}let appliedTradeRates=[];function load(){let data={};try{data=JSON.parse(localStorage.getItem(key())||'{}')}catch(e){}appliedTradeRates=Array.isArray(data?._appliedTradeRates)?data._appliedTradeRates.slice(0,3):[];const firm=el('firm').value;const preset=firmDefaults[firm]||{};editable.forEach(id=>{let saved=Object.prototype.hasOwnProperty.call(data,id)?data[id]:undefined;if(firm==='Lucid'&&((id==='c1'&&['50','140.4','140.40'].includes(String(saved)))||(id==='c3'&&String(saved)==='150')))saved=undefined;setPhaseValue(id,saved!==undefined?saved:(preset[id]??defaults[id]))});loadColumns();renderStrategies();loadAdvanced();loadTradePrefs();calc()}function save(){try{localStorage.setItem(key(),JSON.stringify({...Object.fromEntries(editable.map(id=>[id,phaseValue(id)])),...(appliedTradeRates.some(Boolean)?{_appliedTradeRates:appliedTradeRates}:{})}));el('saveStatus').textContent='Saved locally: '+el('person').value+' / '+el('firm').value}catch(e){el('saveStatus').textContent='Browser storage unavailable — changes may not persist'}}
 // Expected trade outcomes are a reporting-only estimate, not phase pass probabilities.
 const tradePrefKey=()=>key()+':trade-outcomes:v1';
 const validTradeRate=v=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100;
 function challengeRate(stage){
   try{const v=JSON.parse(localStorage.getItem(key()+':challenge:v1:'+stage)||'null')?.wr;return validTradeRate(v)?Number(v):null}catch(e){return null}
 }
+function recordAppliedTradeRate(phase,wr){
+  appliedTradeRates[phase-1]={wr:Number(wr),pass:Number(phaseValue('r'+phase)),trades:Number(phaseValue('tr'+phase))};
+}
+function appliedTradeRate(phase){
+  const v=appliedTradeRates[phase-1];
+  return v&&validTradeRate(v.wr)&&typeof v.pass==='number'&&typeof v.trades==='number'&&v.pass===Number(phaseValue('r'+phase))&&v.trades===Number(phaseValue('tr'+phase))?Number(v.wr):null;
+}
 function assumedTradeRates(){
   const combined=challengeRate('combined'), first=challengeRate('1'), second=challengeRate('2'), third=challengeRate('3');
-  return [combined??first??40,combined??second??40,third??40];
+  return [appliedTradeRate(1)??combined??first??40,appliedTradeRate(2)??combined??second??40,appliedTradeRate(3)??third??40];
 }
 function tradePreferences(){
   let v={};try{v=JSON.parse(localStorage.getItem(tradePrefKey())||'{}')||{}}catch(e){}
@@ -186,7 +193,7 @@ function renderTradeOutcomes(stats){
   const cell=(label,value,cls='')=>'<div class="trade-stat '+cls+'"><span>'+label+'</span><strong>'+outcomeFormat(value)+'</strong></div>';
   el('trade-summary').innerHTML=shown.length?cell('Total trades',sum('total'))+cell('Winning trades',sum('win'),'trade-win')+cell('Losing trades',sum('loss'),'trade-loss'):'';
   el('trade-phases').innerHTML=shown.map(x=>'<article class="trade-phase"><h4>P'+x.phase+'</h4><div class="trade-phase-grid"><div><span>Win rate</span><strong>'+outcomeFormat(x.rate)+'%</strong></div><div><span>Trades</span><strong>'+outcomeFormat(x.total)+'</strong></div><div class="trade-win"><span>Wins</span><strong>'+outcomeFormat(x.win)+'</strong></div><div class="trade-loss"><span>Losses</span><strong>'+outcomeFormat(x.loss)+'</strong></div></div></article>').join('');
-  el('trade-note').textContent=shown.length?(tradePrefs.mode==='model'?'Uses saved combined/standalone challenge win-rate assumptions (40% illustrative fallback where unset). ':'Uses your selected win-rate assumptions. ')+'Expected counts, not actual trades; no effect on phase pass rates or ROI. P4 is the payout milestone, not separate trades.':'Select at least one phase.';
+  el('trade-note').textContent=shown.length?(tradePrefs.mode==='model'?'Uses last applied model win rates for matching phase inputs; manual or legacy inputs use saved draft assumptions (40% fallback where unset). ':'Uses your selected win-rate assumptions. ')+'Expected counts, not actual trades; no effect on phase pass rates or ROI. P4 is the payout milestone, not separate trades.':'Select at least one phase.';
 }
 function tradeOutcomeMetrics(stats){
   return stats.map(x=>['trades-p'+x.phase,'P'+x.phase+' trade outcomes',[
@@ -371,12 +378,14 @@ function renderAdvancedTables(t,a,b,c,f,g,w,s,tr,groups){const root=el('extra-ma
     if(combined()){
       setPhaseValue('r1',String(result.p1*100));setPhaseValue('r2',String(result.p2*100));
       setPhaseValue('tr1',String(result.p1Trades));setPhaseValue('tr2',String(result.p2Trades));
+      recordAppliedTradeRate(1,get('wr').value);recordAppliedTradeRate(2,get('wr').value);
       calc();save();
       get('status').textContent='Applied P1 '+pct(result.p1)+' and P2 '+pct(result.p2)+' with average trades; P3 unchanged. '+el('saveStatus').textContent;
       return;
     }
     setPhaseValue('r'+stage.value,String(result.passed*100));
     setPhaseValue('tr'+stage.value,String(result.totalTrades));
+    recordAppliedTradeRate(Number(stage.value),get('wr').value);
     calc();save();
     get('status').textContent='Applied '+pct(result.passed)+' to P'+stage.value+' with average trades. '+el('saveStatus').textContent;
   });
