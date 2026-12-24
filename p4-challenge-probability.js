@@ -11,7 +11,7 @@
     if (!Number.isInteger(x.days)||x.days<1||x.days>100||!Number.isInteger(x.trades)||x.trades<1||x.trades>20) throw Error('Use 1–100 days and 1–20 trades per day.');
     if (!['static','eod','close'].includes(x.mode)||!['fail','stop'].includes(x.dailyMode)) throw Error('Select valid loss rules.');
     const p=x.wr/100, cap=500000;
-    let operations=0, passed=0, failed=0, states=new Map([['0,0', [0,0,1]]]);
+    let operations=0, passed=0, failed=0, totalTrades=0, states=new Map([['0,0', [0,0,1]]]);
     const add=(map,b,h,m)=>{const k=b+','+h, prior=map.get(k);if(prior)prior[2]+=m;else map.set(k,[b,h,m]);};
     // At day boundaries state is (net P/L, high-water mark). Each day's starting P/L
     // is retained separately so daily limits reset independently of the trailing floor.
@@ -22,6 +22,7 @@
         for(let t=0;t<x.trades && intra.size;t++){
           const more=new Map();
           for(const [b,h,m] of intra.values()){
+            totalTrades+=m;
             for(const [delta,q] of [[win,p],[-loss,1-p]]){
               if(q===0)continue;
               if(++operations>cap)throw Error('Too many exact paths. Reduce days or trades/day to calculate.');
@@ -43,7 +44,7 @@
     }
     const pending=[...states.values()].reduce((n,s)=>n+s[2],0);
     if(Math.abs(passed+failed+pending-1)>1e-8)throw Error('Probability totals did not reconcile.');
-    return {passed,failed,pending,rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
+    return {passed,failed,pending,totalTrades,expectedWins:totalTrades*p,expectedLosses:totalTrades*(1-p),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
   }
   // Combined evaluation: P1 is the first completed profitable trading day.
   // P2 is reaching the cumulative target on a later trading day; no reset.
@@ -95,6 +96,11 @@
     if(Math.abs(passed+failed+pending-1)>1e-8||passed>p1+1e-8)throw Error('Probability totals did not reconcile.');
     return {passed,failed,pending,p1,p2:p1>0?passed/p1:null,p1Trades,p2Trades:p1>0?p2TradeMass/p1:null,totalTrades:p1Trades+p2TradeMass,passedByDay,rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
   }
-  if(typeof module==='object' && module.exports)module.exports={calculate,calculateCombined};
-  else root.P4ChallengeProbability=Object.freeze({calculate,calculateCombined});
+  function fundedBatch(x,accounts){
+    if(!Number.isSafeInteger(accounts)||accounts<1||accounts>1000000)throw Error('Enter 1–1,000,000 funded accounts.');
+    const r=calculate(x), q=r.passed;
+    return {accounts,atLeastOne:q===1?1:-Math.expm1(accounts*Math.log1p(-q)),expectedPayouts:accounts*q,expectedTrades:accounts*r.totalTrades,expectedWins:accounts*r.expectedWins,expectedLosses:accounts*r.expectedLosses,initialLossCapacity:Math.ceil(Math.round(x.drawdown*100)/Math.round(x.loss*100)),minWinsNoLoss:Math.ceil(Math.round(x.target*100)/Math.round(x.win*100))};
+  }
+  if(typeof module==='object' && module.exports)module.exports={calculate,calculateCombined,fundedBatch};
+  else root.P4ChallengeProbability=Object.freeze({calculate,calculateCombined,fundedBatch});
 })(typeof globalThis==='object'?globalThis:this);
