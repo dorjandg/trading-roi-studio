@@ -1,6 +1,8 @@
 // P4 calculator: closed-trade probability model. Pure, deterministic, no network.
 (function(root){
   'use strict';
+  // Bound IEEE-754 accumulation residue only after the existing mass reconciliation.
+  const probability=v=>Math.max(0,Math.min(1,v));
   function calculate(x) {
     const cents = v => {
       if (!Number.isFinite(v) || v <= 0 || v > 1e7 || Math.abs(v*100-Math.round(v*100)) > 1e-6) throw Error('Enter positive dollar amounts, up to $10 million and at most two decimals.');
@@ -44,7 +46,7 @@
     }
     const pending=[...states.values()].reduce((n,s)=>n+s[2],0);
     if(Math.abs(passed+failed+pending-1)>1e-8)throw Error('Probability totals did not reconcile.');
-    return {passed,failed,pending,totalTrades,expectedWins:totalTrades*p,expectedLosses:totalTrades*(1-p),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
+    return {passed:probability(passed),failed:probability(failed),pending:probability(pending),totalTrades,expectedWins:totalTrades*p,expectedLosses:totalTrades*(1-p),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
   }
   // Combined evaluation: P1 is the first completed profitable trading day.
   // P2 is reaching the cumulative target on a later trading day; no reset.
@@ -94,12 +96,12 @@
     }
     const pending=[...states.values()].reduce((n,s)=>n+s[3],0);
     if(Math.abs(passed+failed+pending-1)>1e-8||passed>p1+1e-8)throw Error('Probability totals did not reconcile.');
-    return {passed,failed,pending,p1,p2:p1>0?passed/p1:null,p1Trades,p2Trades:p1>0?p2TradeMass/p1:null,totalTrades:p1Trades+p2TradeMass,passedByDay,rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
+    return {passed:probability(passed),failed:probability(failed),pending:probability(pending),p1:probability(p1),p2:p1>0?probability(passed/p1):null,p1Trades,p2Trades:p1>0?p2TradeMass/p1:null,totalTrades:p1Trades+p2TradeMass,passedByDay:passedByDay.map(probability),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
   }
   function fundedBatch(x,accounts){
     if(!Number.isSafeInteger(accounts)||accounts<1||accounts>1000000)throw Error('Enter 1–1,000,000 funded accounts.');
     const r=calculate(x), q=r.passed;
-    return {accounts,atLeastOne:q===1?1:-Math.expm1(accounts*Math.log1p(-q)),expectedPayouts:accounts*q,expectedTrades:accounts*r.totalTrades,expectedWins:accounts*r.expectedWins,expectedLosses:accounts*r.expectedLosses,initialLossCapacity:Math.ceil(Math.round(x.drawdown*100)/Math.round(x.loss*100)),minWinsNoLoss:Math.ceil(Math.round(x.target*100)/Math.round(x.win*100))};
+    return {accounts,atLeastOne:q===1?1:probability(-Math.expm1(accounts*Math.log1p(-q))),expectedPayouts:accounts*q,expectedTrades:accounts*r.totalTrades,expectedWins:accounts*r.expectedWins,expectedLosses:accounts*r.expectedLosses,initialLossCapacity:Math.ceil(Math.round(x.drawdown*100)/Math.round(x.loss*100)),minWinsNoLoss:Math.ceil(Math.round(x.target*100)/Math.round(x.win*100))};
   }
   if(typeof module==='object' && module.exports)module.exports={calculate,calculateCombined,fundedBatch};
   else root.P4ChallengeProbability=Object.freeze({calculate,calculateCombined,fundedBatch});
