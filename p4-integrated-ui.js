@@ -25,20 +25,119 @@ const evalFields=['wr','loss','win','target','drawdown','dailyLoss','mode','dail
 const defaults={wr:'40',loss:'1000',win:'1500',target:'3000',drawdown:'2000',dailyLoss:'1000',mode:'eod',dailyMode:'stop',trades:'1',profitCap:'1500',days:'10'};
 const fundedFields=['target','drawdown','drawdownMode','dailyMode','cap','split','cycles','days','batch','largeWr','largeLoss','largeWin','largeDaily','largeTrades','qualWr','qualLoss','qualWin','qualDaily','qualTrades'];
 let current=null,evaluationInput=null,timer=null,locked=false;
+const sequenceDefaults={third:'25',fourth:'25',afterWinSecond:'25',afterWinThird:'25',afterWinFourth:'25',recoveryWin:'100'};
+const riskDefaults={mode:'fixed',normal:'2000',upper:'1500',middle:'1000',lower:'500',upperRate:'75',middleRate:'50',lowerRate:'25',belowRate:'0',first:'50',afterWin:'50',consecutive:'25'};
+const riskFields=[
+ ['normal','Return to normal ($)','Remaining drawdown allowance required for full drawdown-based risk. Actual firm loss floor is never reset.'],
+ ['upper','Upper DD ($)','Minimum remaining allowance for upper-tier risk.'],
+ ['upperRate','Upper risk (%)','Percentage of original stop loss when above upper threshold but below normal threshold.'],
+ ['middle','Middle DD ($)','Minimum remaining allowance for middle-tier risk.'],
+ ['middleRate','Middle risk (%)','Percentage of original stop loss in middle tier.'],
+ ['lower','Lower DD ($)','Minimum remaining allowance for lower-tier risk.'],
+ ['lowerRate','Lower risk (%)','Percentage of original stop loss in lower tier.'],
+ ['belowRate','Below lower (%)','Risk below lowest threshold; zero stops this account as unfinished unless risk can resume the next day.'],
+ ['first','First loss (%)','Risk on next trade following first loss without a previous winning trade.'],
+ ['afterWin','Loss after win (%)','Risk on next trade after a loss immediately following a win.'],
+ ['consecutive','2+ losses (%)','Risk after at least two consecutive losses. A win clears the loss sequence; drawdown limits still apply.']
+];
+const sequenceFields=[
+ ['third','L L L · risk (%)','Third consecutive loss from start; applies before the next trade.'],
+ ['fourth','4+ losses · risk (%)','Fourth or later consecutive loss from start.'],
+ ['afterWinSecond','W L L · risk (%)','Second consecutive loss after a winning trade.'],
+ ['afterWinThird','W L L L · risk (%)','Third consecutive loss after a winning trade.'],
+ ['afterWinFourth','W + 4 losses · risk (%)','Fourth or later consecutive loss after a winning trade.'],
+ ['recoveryWin','L W · recovery risk (%)','Next trade after recovering with one win following losses; drawdown limit can still reduce this risk.']
+];
+const riskRoot=element('details');riskRoot.id='r12-risk';riskRoot.hidden=true;
+riskRoot.append(element('summary','P1–P3 · Adaptive risk & recovery'));
+note(riskRoot,'Separate phase rules. P1/P2 share evaluation balance; P3 starts fresh.');
+const riskHelp=element('details');riskHelp.append(element('summary','How recovery works'));note(riskHelp,'P1/P2 share base trade settings and loss history. P1/P2 sequence: separate loss runs starting before or after a win; the first recovery win can have its own risk cap. Loss history carries across days and P1/P2. Standalone phase calculators remain fixed-risk references. Combined mode uses the smaller stake from drawdown and loss sequence rules. Take profit scales with stake, rounded to cents. Zero stake stops work; fixed mode preserves the original model.');riskRoot.append(riskHelp);
+const riskInputs=[];
+for(let i=0;i<3;i++){
+ const d=element('details',undefined,'r12-phase');d.append(element('summary',['P1 · First winning day','P2 · Challenge completion','P3 · Big Win'][i]));
+ const select=element('select');select.id='r12-mode-'+(i+1);
+ for(const [v,l] of [['fixed','Fixed risk'],['drawdown','Drawdown tiers'],['streak','Loss sequence'],['combined','Combined adaptive']]){const o=element('option',l);o.value=v;select.append(o)}
+ const lab=element('label','Risk mode');lab.htmlFor=select.id;d.append(lab,select);const a={mode:select};riskInputs.push(a);
+ const sequenceGroups=i<2?[
+  ['Loss run · from start',[['first','L · risk (%)',riskFields[8][2]],['consecutive','L L · risk (%)','Second consecutive loss from start.'],...sequenceFields.slice(0,2)]],
+  ['Loss run · after win',[['afterWin','W L · risk (%)',riskFields[9][2]],...sequenceFields.slice(2,5)]],
+  ['Recovery after a win',[sequenceFields[5]]]
+ ]:[['Loss sequence',riskFields.slice(8)]];
+ for(const [heading,fields] of [['Drawdown recovery',riskFields.slice(0,8)],...sequenceGroups]){
+  const section=element('div');section.dataset.r12Group=heading;section.append(element('div',heading,'r12-sub'));const grid=element('div',undefined,'p4-prob-grid');section.append(grid);d.append(section);
+  for(const [k,l,help] of fields){const wrap=element('div'),label=element('label',l),input=element('input');input.id='r12-'+(i+1)+'-'+k;input.type='number';input.min='0';input.max=k.endsWith('Rate')||['first','afterWin','consecutive'].includes(k)||k in sequenceDefaults?'100':'10000000';input.step='0.01';label.htmlFor=input.id;if(k==='normal')wrap.className='r12-return';for(const n of [input,label]){n.dataset.p4Help=help;n.setAttribute('aria-description',help)}label.dataset.p4HelpLabel='';wrap.append(label,input);grid.append(wrap);a[k]=input}
+ }
+ const visibility=()=>{for(const group of d.querySelectorAll('[data-r12-group]'))group.hidden=group.dataset.r12Group==='Drawdown recovery'?!['drawdown','combined'].includes(select.value):!['streak','combined'].includes(select.value)};
+ select.addEventListener('change',visibility);d.r12Visibility=visibility;riskRoot.append(d);
+}
+const compareBox=element('details');compareBox.id='r14-compare';compareBox.append(element('summary','P1/P2 · Compare trade risk sequences'));
+note(compareBox,'Same evaluation inputs and unchanged P3–P5 simulation for every row. Presets use progressive 75/50/25/10% or defensive 50/25/10/0% after losses (both loss origins); recovery-win caps are 75% and 50%. Compare estimates only; no strategy is applied.');
+const compareRun=element('button','Compare sequences');compareRun.type='button';compareRun.id='r14-compare-run';const compareOut=element('div');compareOut.id='r14-compare-results';compareBox.append(compareRun,compareOut);riskRoot.append(compareBox);
+// R15 optimizer is isolated from risk-input persistence and never applies a result.
+const optimizer=element('details');optimizer.id='r15-optimizer';optimizer.append(element('summary','P1–P3 · Strategy optimizer'));
+const optionsGrid=element('div',undefined,'p4-prob-grid');optimizer.append(optionsGrid);
+function optSelect(id,label,choices,selected){
+ const wrap=element('div'),l=element('label',label),s=element('select');s.id=id;l.htmlFor=id;
+ for(const [v,t] of choices){const o=element('option',t);o.value=v;s.append(o)}s.value=selected;wrap.append(l,s);optionsGrid.append(wrap);return s;
+}
+const optScope=optSelect('r15-scope','Optimize phase',[['p12','P1 + P2'],['p1','P1'],['p2','P2'],['p3','P3'],['all','P1–P3']],'p12');
+const optObjective=optSelect('r15-objective','Rank by',[['pass','Highest pass rate'],['robust','Best worst-case pass rate'],['cost','Lowest goal fees'],['days','Fewest goal days'],['trades','Fewest goal trades'],['roi','Highest ROI']],'pass');
+const optStep=optSelect('r15-step','Risk increment',[['5','5%'],['10','10%'],['25','25%']],'10');
+const optBudget=optSelect('r15-budget','Combinations (limit)',[['16','16'],['32','32'],['64','64'],['128','128'],['256','256']],'64');
+const optSensitivity=optSelect('r15-sensitivity','Win-rate sensitivity',[['0','None'],['5','±5 points'],['10','±10 points'],['15','±15 points']],'5');
+const optStyle=optSelect('r15-style','Risk methods',[['both','Sequence + combined'],['streak','Sequence only'],['combined','Combined only']],'both');
+note(optimizer,'Ranks bounded grid samples, not every possible strategy. Current and fixed references are included. P1/P2 share win rate; P3 has its own. P4/P5 rules remain fixed. Fees, trades and trading days include retries to reach your selected two-payout account goal.');
+const optRun=element('button','Run optimizer'),optCancel=element('button','Cancel');optRun.type=optCancel.type='button';optRun.id='r15-run';optCancel.id='r15-cancel';optCancel.hidden=true;optimizer.append(optRun,optCancel);
+const optStatus=element('p','','muted');optStatus.setAttribute('role','status');optStatus.id='r15-status';const optOut=element('div');optOut.id='r15-results';optimizer.append(optStatus,optOut);riskRoot.append(optimizer);
+let optGeneration=0;
+function invalidateOptimizer(message='Settings changed. Run optimizer again.'){optGeneration++;optRun.disabled=false;optCancel.hidden=true;optOut.replaceChildren();optStatus.textContent=message}
+optimizer.addEventListener('input',e=>e.stopPropagation());optimizer.addEventListener('change',e=>{e.stopPropagation();if(optScope.value==='p3'||optScope.value==='all'){if(Number(optBudget.value)>64)optBudget.value='64'}for(const o of optBudget.options)o.disabled=(optScope.value==='p3'||optScope.value==='all')&&Number(o.value)>64;invalidateOptimizer()});
+optCancel.onclick=()=>invalidateOptimizer('Cancelled. No settings changed.');
+const riskSummary=(r,i)=>{if(r.mode==='fixed')return 'Fixed';if(r.mode==='drawdown')return 'Drawdown only';return (r.mode==='combined'?'Combined · ':'Sequence · ')+(i===2?'L '+r.first+'/'+r.consecutive+'%; WL '+r.afterWin+'%':'L '+[r.first,r.consecutive,r.third,r.fourth].join('/')+'%; WL '+[r.afterWin,r.afterWinSecond,r.afterWinThird,r.afterWinFourth].join('/')+'%; LW '+r.recoveryWin+'%')};
+optRun.onclick=async()=>{
+ if(!active()||!current){invalidateOptimizer('Wait for integrated calculation.');return}
+ invalidateOptimizer('Preparing search…');const token=optGeneration,c=current;optRun.disabled=true;optCancel.hidden=false;
+ try{
+  const session=P4Integrated.optimizerSession(c.config,{scope:optScope.value,objective:optObjective.value,increment:Number(optStep.value),budget:Number(optBudget.value),sensitivity:Number(optSensitivity.value),style:optStyle.value},{evaluation:P4ChallengeProbability,funded:P4TopstepMultiPayout});
+  const rows=[];for(const candidate of session.plan.rows){await new Promise(r=>setTimeout(r,0));if(token!==optGeneration||current!==c||!active())return;rows.push(session.evaluate(candidate));optStatus.textContent='Evaluated '+rows.length+' / '+session.plan.rows.length+' combinations…'}
+  if(token!==optGeneration||current!==c)return;
+  const ranked=session.rank(rows),failed=rows.filter(r=>r.error),top=ranked.slice(0,10);
+  optStatus.textContent='Completed '+rows.length+' combinations · '+ranked.length+' ranked · '+failed.length+' calculation errors · '+(rows.length-failed.length-ranked.length)+' unavailable objective';
+  if(!top.length){note(optOut,'No rankable result for this objective. Adjust assumptions or search limits.');return}
+  const headers=['Rank','Strategy','Pass','Low WR','High WR','Worst','Eval fail','Eval unfinished','P3 pass','Both payouts','Goal trades','Goal days','Goal fees','ROI'];
+  const display=(r,label)=>[label,r.label,pct(r.base.pass),pct(r.low.pass),pct(r.high.pass),pct(r.worst),pct(r.base.fail),pct(r.base.pending),pct(r.base.p3),pct(r.base.both),fmt(r.base.trades),fmt(r.base.days),money(r.base.cost),r.base.roi==null?'—':fmt(r.base.roi)+'%'];
+  table(optOut,headers,top.map((r,i)=>display(r,String(i+1))));
+  const reference=rows.filter(r=>!r.error&&['Current settings','Fixed risk reference'].includes(r.label));if(reference.length){note(optOut,'References (not restricted to top ten)');table(optOut,headers,reference.map(r=>display(r,'—')))}
+  const detail=element('details');detail.append(element('summary','Top ranked risk sequences'));for(const r of top){const box=element('div',undefined,'r7-group');box.append(element('h4',r.label));for(const i of session.plan.phases)note(box,'P'+(i+1)+' · '+riskSummary(r.rules[i],i));detail.append(box)}optOut.append(detail);
+  note(optOut,'Pass = '+({p1:'P1 milestone',p2:'P2 conditional on P1',p12:'combined evaluation',p3:'P3 funded target',all:'both payouts per evaluation'})[session.plan.scope]+'. Low/high rates are clamped to 0–100%; worst is the minimum of the three estimates. P3 and payout estimates use 20,000 seeded paths per distinct scenario, not actual market outcomes. No settings are applied.');
+  if(failed.length){const d=element('details');d.append(element('summary','Calculation errors · '+failed.length));for(const r of failed.slice(0,10))note(d,r.label+': '+r.error);optOut.append(d)}
+ }catch(e){if(token===optGeneration)optStatus.textContent=String(e.message||e)}
+ finally{if(token===optGeneration){optRun.disabled=false;optCancel.hidden=true}}
+};
+
+mp.querySelector('#mp-body').prepend(riskRoot);
+// New per-profile namespace; never modify legacy risk drafts or cloud keys.
+let riskStorageOK=true;
+function adaptive(){if(!riskStorageOK)throw Error('Adaptive settings could not be saved. Calculation stopped.');return riskInputs.map(a=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,v.value])))}
+function restoreRisk(){riskStorageOK=true;const stored=read(pk('adaptive:v1'),[]);riskInputs.forEach((a,i)=>{for(const [k,v] of Object.entries(a))v.value=typeof stored?.[i]?.[k]==='string'?stored[i][k]:k in sequenceDefaults?(k==='recoveryWin'?'100':typeof stored?.[i]?.consecutive==='string'?stored[i].consecutive:sequenceDefaults[k]):riskDefaults[k];if(!a.mode.value)a.mode.value='fixed';riskRoot.querySelectorAll('.r12-phase')[i].r12Visibility()});}
+function saveRisk(){const draft=riskInputs.map(a=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,v.value])));riskStorageOK=write(pk('adaptive:v1'),draft);document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));schedule()}
+riskRoot.addEventListener('input',saveRisk);
+
 function evaluationDraft(){
  if(stage.value==='combined')return Object.fromEntries(evalFields.map(k=>[k,$('prob-'+k).value]));
  const stored=read(key()+':challenge:v1:combined',null)||read(key()+':challenge:v1:1',null)||{};
  return Object.fromEntries(evalFields.map(k=>[k,typeof stored[k]==='string'?stored[k]:defaults[k]]));
 }
-function evaluate(){if(!window.P4PayoutPhases.valid())throw Error('Winning-day settings not persisted; calculation stopped.');const d=evaluationDraft();evaluationInput=d;const x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));const e=P4ChallengeProbability.calculateCombined(x);e.assumptionWinRate=x.wr/100;return e;}
-function cards(root,items){const grid=element('div',undefined,'p4-prob-results');for(const [l,v,help] of items){const card=element('div'),label=element('label',l),val=element('strong',v);const tip=help||'Model estimate: '+l+'. Expected values include retries where goal totals are shown; not actual results.';card.title=tip;card.dataset.p4Help=tip;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',tip);card.append(label,val);grid.append(card)}root.append(grid);return grid}
+function evaluate(){if(!window.P4PayoutPhases.valid())throw Error('Winning-day settings not persisted; calculation stopped.');const d=evaluationDraft();evaluationInput=d;const x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));const rules=adaptive();const e=P4ChallengeProbability.calculateCombined({...x,adaptive:rules.slice(0,2)});e.assumptionWinRate=x.wr/100;return e;}
+function cards(root,items){const grid=element('div',undefined,'p4-prob-results');for(const [l,v,help] of items){const card=element('div'),label=element('label',l),val=element('strong',v);const tip=help||'Model estimate: '+l+'. Expected values include retries where goal totals are shown; not actual results.';card.dataset.p4Help=tip;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',tip);card.append(label,val);grid.append(card)}root.append(grid);return grid}
 function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
 function note(root,s){root.append(element('p',s,'muted'))}
 function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
-function clear(message){current=null;for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
+function clear(message){current=null;invalidateOptimizer();compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
 function schedule(){if(!active()||locked)return;clearTimeout(timer);clear('Inputs changed · recalculating…');timer=setTimeout(()=>{if(active())$('mp-run').click()},220)}
 function modeChange(){
- clearTimeout(timer);const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
+ clearTimeout(timer);invalidateOptimizer();compareOut.replaceChildren();const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
+ restoreRisk();riskRoot.hidden=mode.value!=='integrated';document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));
  document.body.toggleAttribute('data-r7-active',mode.value==='integrated');targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
  for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])$('mp-'+k).disabled=active()||$('mp-linked').checked;
  host.toggleAttribute('data-r7-bigwin',active()&&stage.value==='3');
@@ -57,12 +156,33 @@ const vals=(s,k)=>s.goal?s.goal[k]:null;
 const total=(m,k)=>m.goal?m.goal[k]:null;
 const fee=(id)=>{const v=phaseValue(id);if(v==='')throw Error('Enter '+id+' fee.');return Number(v)};
 function publish(r,e,batch){
+ invalidateOptimizer();
  const goal=phaseValue('target');if(goal==='')throw Error('Enter target accounts.');
  const m=P4Integrated.project(e,r,{fee1:fee('c1'),fee3:fee('c3'),goal:Number(goal),wr:e.assumptionWinRate});
  const p=P4TopstepMultiPayout.portfolio(r,{p1:e.p1*100,p2:(e.p2??0)*100,tr1:e.p1Trades,tr2:e.p2Trades??0,fee1:m.fee1,fee3:m.fee3,batch,goal:m.target,evaluationDays:e.totalDays});
- current={m,r,e,p,batch:Number(batch),config:{evaluation:{...evaluationInput},funded:Object.fromEntries(fundedFields.map(k=>[k,$('mp-'+k).value])),phases:window.P4PayoutPhases.read(),fee1:m.fee1,fee3:m.fee3,goal:m.target}};
+ const riskConfig=adaptive(),adaptiveOn=riskConfig.some(x=>x.mode!=='fixed');
+ let fixed=null;
+ if(adaptiveOn){
+  const d=evaluationInput, x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));
+  const baseE=P4ChallengeProbability.calculateCombined(x),baseR=P4TopstepMultiPayout.calculate(Object.fromEntries(fundedFields.map(k=>[k,$('mp-'+k).value])),{phases:window.P4PayoutPhases.read()});
+  fixed=P4Integrated.project(baseE,baseR,{fee1:m.fee1,fee3:m.fee3,goal:m.target,wr:x.wr/100});
+ }
+ current={m,r,e,p,fixed,batch:Number(batch),config:{evaluation:{...evaluationInput},funded:Object.fromEntries(fundedFields.map(k=>[k,$('mp-'+k).value])),phases:window.P4PayoutPhases.read(),adaptive:riskConfig,fee1:m.fee1,fee3:m.fee3,goal:m.target}};
  render(current);document.dispatchEvent(new CustomEvent('p4-linked-result',{detail:{r,p}}));status.textContent='Updated · exact evaluation + 20,000 funded samples';
 }
+compareRun.onclick=()=>{
+ compareOut.replaceChildren();
+ if(!active()||!current){note(compareOut,'Wait for the integrated calculation to finish.');return;}
+ const c=current,d=c.config.evaluation,x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));
+ const variants=P4ChallengeProbability.compareEvaluationStrategies(x,c.config.adaptive.slice(0,2));
+ const rows=variants.map(({name,result:e,error})=>{
+  if(error)return [name,'—','—','—','—','—','—','—','—','—','—',error];
+  const m=P4Integrated.project(e,c.r,{fee1:c.m.fee1,fee3:c.m.fee3,goal:c.m.target,wr:x.wr/100});
+  return [name,pct(e.p1),pct(e.p2),pct(e.passed),pct(e.failed),pct(e.pending),fmt(e.totalTrades),fmt(e.totalDays),pct(m.q),money(m.goal?.cost),m.perAttempt.roi==null?'—':fmt(m.perAttempt.roi)+'%','Estimate'];
+ });
+ table(compareOut,['Strategy','P1','P2 / P1','Eval pass','Eval fail','Unfinished','Trades / eval','Days / eval','Both payouts','Goal fees','ROI','Status'],rows);
+ note(compareOut,'Evaluation probabilities are exact for entered assumptions. Both-payout probability and ROI use the same sampled funded outcomes. Goal fees include retries; unavailable when no successful route exists. No guarantee of real trading results.');
+};
 function render(c){
  if(!active())return;const {m,r,e,p}=c,g=m.goal,a=m.perAttempt,rows=m.rows,cycles=m.cycle,D=containers;
  for(const root of Object.values(D))root.replaceChildren();
@@ -83,7 +203,19 @@ function render(c){
  const copy=element('button','Copy summary');copy.onclick=()=>navigator.clipboard.writeText(['Two-payout model',...headline.map(x=>x.join(': ')),...payoutRows.map(x=>x.join(' | '))].join('\n')).catch(()=>{});D.details.append(copy);
  table(D.funnel,['Phase','Reach / evaluation','Advance / entry','Expected entries','Expected completions'],rows.map(s=>[title[s.phase-1],pct(s.entry),pct(s.conditional),fmt(vals(s,'entry')),fmt(vals(s,'pass'))]));cards(D.funnel,[['Eval → funded',pct(m.fund)],['Eval → Payout 1',pct(m.first)],['Eval → both payouts',pct(m.q)]]);
  const profitItems=[...headline,['Net margin',pct(div(a.net,a.income))],['Cash / fees',fmt(div(a.income,a.cost))+'×'],['Firm share',money(g?g.gross-g.income:null)],['Net / evaluation',money(a.net)],['Cash / payout',money(div(a.income,a.payouts))]];
- cards(D.finance,profitItems);cards(D.account,[['Expected evaluations',fmt(g?.attempts)],['Funded entries',fmt(g?.funded)],['Payout 1 count',fmt(cycles[0].expectedCount)],['Payout 2 count',fmt(cycles[1].expectedCount)],['Eval → funded',pct(m.fund)],['Eval → both',pct(m.q)]]);
+ cards(D.finance,profitItems);
+ // All-entry ledger uses identical phase cohorts for every balance column.
+ const fp=r.fundedProfit;
+ if(fp){
+  const summary=element('section');summary.id='r10-funded-profit';summary.append(element('h4','Funded Profit Summary · P3–P5'));
+  note(summary,'Average per account entering each phase, including failures and unfinished paths. Winning profit minus losing loss equals trading P/L. Fees and withdrawals are separate.');
+  table(summary,['Phase','Input WR','Break-even WR','Win profit','Loss amount','Trading P/L','Expected P/L'],fp.map(x=>[short[x.phase-1],pct(x.winRate),pct(x.breakEven),money(x.perEntry.winningProfit),x.perEntry.losingLoss===null?'—':money(-x.perEntry.losingLoss),money(x.perEntry.tradingPnl),money(x.expectedPhasePnl)]));
+  note(summary,fp[0].adaptive?'Expected P/L uses actual path-weighted planned stakes for adaptive P3; otherwise assumed expectancy per trade × average trades per phase entry. Sampled P/L can differ from theoretical expectation.':'Expected P/L = assumed expectancy per trade × average trades per phase entry. Sampled trading P/L can differ from the theoretical expectation.');
+  table(summary,['Phase','Opening balance','Trading P/L','Gross withdrawal','Cash received','Closing balance'],fp.map(x=>[short[x.phase-1],money(x.perEntry.opening),money(x.perEntry.tradingPnl),money(x.perEntry.gross),money(x.perEntry.cash),money(x.perEntry.closing)]));
+  note(summary,'Closing = opening + trading P/L − gross withdrawal. Withdrawal and cash include zero for paths without a payout. Failed-account closing balances are arithmetic only, not withdrawable. Each phase has a different entry cohort; do not sum or compare these averages as if they were one account. Payout-only averages remain in Calculation details.');
+  D.finance.append(summary);
+ }
+ cards(D.account,[['Expected evaluations',fmt(g?.attempts)],['Funded entries',fmt(g?.funded)],['Payout 1 count',fmt(cycles[0].expectedCount)],['Payout 2 count',fmt(cycles[1].expectedCount)],['Eval → funded',pct(m.fund)],['Eval → both',pct(m.q)]]);
  table(D.account,['Phase','Entries','Completions','Not advanced'],rows.map(s=>[short[s.phase-1],fmt(vals(s,'entry')),fmt(vals(s,'pass')),fmt(g?s.goal.entry-s.goal.pass:null)]));
  cards(D.efficiency,[['Total fees',money(g?.cost)],['Evaluation fees',money(vals(rows[0],'fee'))],['Activation fees',money(vals(rows[2],'fee'))],['Cost / funded',money(div(a.cost,m.fund))],['Cost / payout',money(div(a.cost,a.payouts))],['Cost / trade',money(div(a.cost,a.trades))]]);
  const breakItems=[['Break-even cash / evaluation',money(a.cost)],['Break-even total gross / payout',money(a.income>0&&a.gross>0&&a.payouts>0?a.cost/(a.income/a.gross)/a.payouts:null)],['Maximum evaluation fee',money(a.income-m.fund*m.fee3)],['Maximum activation fee',money(div(a.income-m.fee1,m.fund))],['Break-even effective split',pct(div(a.cost,a.gross))],['Cash buffer / evaluation',money(a.net)]];
@@ -101,13 +233,24 @@ function render(c){
  const fees=[.5,1,1.5,2],feeNet=(f,h)=>a.income-f-m.fund*h;
  table(D.matrix,['Eval fee / Activation',...fees.map(x=>money(m.fee3*x))],fees.map(x=>[money(m.fee1*x),...fees.map(y=>money(feeNet(m.fee1*x,m.fee3*y)))]));note(D.matrix,'Net per evaluation for alternative fees; identical trade and payout assumptions.');
  strategyPanels(c);
+ if(c.fixed){
+  const comparison=(root)=>{const f=c.fixed;for(const [label,x] of [['Adaptive risk',m],['Fixed-risk baseline',f]])group(root,label,[['P1 pass',pct(x.rows[0].conditional)],['P2 pass / P1',pct(x.rows[1].conditional)],['P3 pass / funded',pct(x.rows[2].conditional)],['Both payouts',pct(x.q)],['Failed / eval.',pct(x.failed)],['Goal trades',fmt(x.goal?.trades)],['Goal account-days',fmt(x.goal?.days)],['Goal costs',money(x.goal?.cost)],['Goal net profit',money(x.goal?.net)],['Net ROI',x.perAttempt.roi===null?'—':fmt(x.perAttempt.roi)+'%']]);note(root,'Same base strategy, fees, payout rules and funded seed. Exact evaluation paths; sampled funded outcomes; estimates, not guarantees.');};
+  comparison(D.scenarios);
+  const stakeCards=root=>{
+   for(const [i,v] of (e.phaseRisk||[]).entries())group(root,'P'+(i+1)+' · Average stake',[['Avg stop / trade',money(v.averageLoss)],['Avg target / trade',money(v.averageWin)],['Expected P/L / eval.',money(v.expectedPnl)]]);
+   const f=r.fundedProfit?.[0];if(f?.adaptive)group(root,'P3 · Average stake',[['Avg stop / trade',money(f.averageRisk)],['Avg target / trade',money(f.averageReward)],['Expected P/L / entry',money(f.expectedPhasePnl)]]);
+  };
+  stakeCards(D.scenarios);
+  c.drawRiskComparison=root=>{comparison(root);stakeCards(root)};
+ }
  const metrics=[...headline,...profitItems.slice(6),...breakItems,...rows.flatMap(s=>[[short[s.phase-1]+' win rate',pct(s.winRate)],[short[s.phase-1]+' trades',fmt(vals(s,'trades'))],[short[s.phase-1]+' wins',fmt(vals(s,'wins'))],[short[s.phase-1]+' losses',fmt(vals(s,'losses'))],[short[s.phase-1]+' account-days',fmt(vals(s,'days'))],[short[s.phase-1]+' pass',pct(s.conditional)]]),...cycles.flatMap(s=>[['Payout '+(s.phase-3)+' cash',money(s.income)],['Payout '+(s.phase-3)+' remaining balance',money(s.after)]])];
  for(const [k,root] of Object.entries(D)){if(k==='custom')continue;for(const cell of root.querySelectorAll('.p4-prob-results>div')){const l=cell.querySelector('label'),v=cell.querySelector('strong');if(l&&v)metrics.push([l.textContent,v.textContent]);}}
  for(const s of rows){for(const [unit,stat] of [['trades',s.successTrades],['days',s.successDays]])for(const [label,k] of [['min','min'],['avg','average'],['max','max']])metrics.push([short[s.phase-1]+' '+unit+' '+label,fmt(stat?.[k])]);}
  for(const x of cycles){const label='Payout '+(x.phase-3);metrics.push([label+' eligible balance',money(x.before)],[label+' avg withdrawal',money(x.averageGross)],[label+' avg cash',money(x.averageNet)],[label+' chance',pct(x.chance)]);}
+ if(r.fundedProfit)for(const x of r.fundedProfit){const label=short[x.phase-1]+' · avg / entry ';for(const [k,l] of [['winningProfit','winning profit'],['losingLoss','losing loss'],['tradingPnl','trading P/L'],['opening','opening balance'],['gross','gross withdrawal'],['cash','cash received'],['closing','closing balance']])metrics.push([label+l,money(k==='losingLoss'&&x.perEntry[k]!==null?-x.perEntry[k]:x.perEntry[k])]);metrics.push([short[x.phase-1]+' break-even WR',pct(x.breakEven)],[short[x.phase-1]+' expectancy / trade',money(x.expectancy)],[label+' expected P/L',money(x.expectedPhasePnl)]);}
  for(const i of [0,1])for(const [l,v,help] of window.P4PayoutPhases.metrics(r,i))metrics.push(['P'+(i+4)+' '+l,v,help]);
  custom(D.custom,metrics);
- const planner=$('mp-results');planner.replaceChildren();group(planner,'Integrated goal · two payouts',headline);group(planner,'Probability / evaluation',[['P1 pass',pct(rows[0].conditional)],['P2 after P1',pct(rows[1].conditional)],['P3 after funding',pct(rows[2].conditional)],['P4 after Big Win',pct(rows[3].conditional)],['P5 after Payout 1',pct(rows[4].conditional)],['Both payouts',pct(m.q)],['Failed',pct(m.failed)],['Unfinished',pct(m.unfinished)]]);table(planner,['Phase','Completion / entry','Trades / entry','Days / entry'],rows.map(s=>[short[s.phase-1],pct(s.conditional),fmt(s.tradesPerEntry),fmt(s.daysPerEntry)]));table(planner,['Payout','Chance / eval.','Avg gross','Avg cash','Avg balance left'],cycles.map(s=>['Payout '+(s.phase-3),pct(s.chance),money(s.averageGross),money(s.averageNet),money(s.after)]));table(planner,['Successful phase','Trades min','Avg','Max','Days min','Avg','Max'],timeRows);table(planner,['Full goal (incl. retries)','Trades low','Avg','Max','Days low','Avg','Max'],[['Both payouts',fmt(m.lowTrades),fmt(g?.trades),m.maxLabel,fmt(m.lowDays),fmt(g?.days),m.maxLabel]]);group(planner,'Already-funded batch',[['At least one Payout 1',pct(p.batch.first)],['At least one full cycle goal',pct(p.batch.all)],['Expected payouts',fmt(p.batch.expectedPayouts)],['Cash after split',money(p.batch.net)],['Expected trades',fmt(p.batch.trades)],['Sequential account-days',fmt(p.batch.days)]]);for(const i of [0,1])group(planner,'P'+(i+4)+' · WD / payout odds',window.P4PayoutPhases.metrics(r,i));note(planner,'Baseline WD odds ignore account failure and payout eligibility. Actual payout odds include both phase and total funded limits; all ROI panels use the same adjusted model. P1/P2 exact paths; P3–P5 seeded sampled paths.');
+ const planner=$('mp-results');planner.replaceChildren();group(planner,'Integrated goal · two payouts',headline);if(c.drawRiskComparison){const comp=element('details');comp.append(element('summary','Adaptive vs fixed risk'));c.drawRiskComparison(comp);planner.append(comp);}group(planner,'Probability / evaluation',[['P1 pass',pct(rows[0].conditional)],['P2 after P1',pct(rows[1].conditional)],['P3 after funding',pct(rows[2].conditional)],['P4 after Big Win',pct(rows[3].conditional)],['P5 after Payout 1',pct(rows[4].conditional)],['Both payouts',pct(m.q)],['Failed',pct(m.failed)],['Unfinished',pct(m.unfinished)]]);table(planner,['Phase','Completion / entry','Trades / entry','Days / entry'],rows.map(s=>[short[s.phase-1],pct(s.conditional),fmt(s.tradesPerEntry),fmt(s.daysPerEntry)]));table(planner,['Payout','Chance / eval.','Avg gross','Avg cash','Avg balance left'],cycles.map(s=>['Payout '+(s.phase-3),pct(s.chance),money(s.averageGross),money(s.averageNet),money(s.after)]));table(planner,['Successful phase','Trades min','Avg','Max','Days min','Avg','Max'],timeRows);table(planner,['Full goal (incl. retries)','Trades low','Avg','Max','Days low','Avg','Max'],[['Both payouts',fmt(m.lowTrades),fmt(g?.trades),m.maxLabel,fmt(m.lowDays),fmt(g?.days),m.maxLabel]]);group(planner,'Already-funded batch',[['At least one Payout 1',pct(p.batch.first)],['At least one full cycle goal',pct(p.batch.all)],['Expected payouts',fmt(p.batch.expectedPayouts)],['Cash after split',money(p.batch.net)],['Expected trades',fmt(p.batch.trades)],['Sequential account-days',fmt(p.batch.days)]]);for(const i of [0,1])group(planner,'P'+(i+4)+' · WD / payout odds',window.P4PayoutPhases.metrics(r,i));note(planner,'Baseline WD odds ignore account failure and payout eligibility. Actual payout odds include both phase and total funded limits; all ROI panels use the same adjusted model. P1/P2 exact paths; P3–P5 seeded sampled paths.');
 }
 function strategyPanels(c){const {m}=c,D=containers,stored=read(pk('strategies'),[]),list=Array.isArray(stored)?stored:[];const input=element('input');input.placeholder='Strategy name';input.setAttribute('aria-label','Integrated strategy name');const b=element('button','Save comparison');b.onclick=()=>{const name=input.value.trim();if(!name||!current)return;const x={name:name.slice(0,80),net:m.perAttempt.net,roi:m.perAttempt.roi,q:m.q,first:m.first,trades:m.perAttempt.trades,cost:m.perAttempt.cost,income:m.perAttempt.income,configuration:c.config};if(write(pk('strategies'),[...list,x].slice(-50)))render(current)};const row=element('div',undefined,'r7-trade-controls');row.append(input,b);D.strategies.append(row);
  const valid=list.filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.net)&&Number.isFinite(x.q));table(D.strategies,['Saved strategy','Net / eval.','ROI','Both payouts'],valid.map(x=>[x.name,money(x.net),x.roi==null?'—':fmt(x.roi)+'%',pct(x.q)]));note(D.strategies,'Saved integrated snapshots are separate from legacy strategies. They retain full assumptions for comparison; legacy strategy loading remains available in single-payout mode.');
@@ -120,6 +263,6 @@ function custom(root,items){const unique=[...new Map(items.map(x=>[x[0],x])).val
  const draw=()=>{out.replaceChildren();const grid=cards(out,unique.filter(x=>selected.includes(x[0])));grid.classList.add('r7-custom-grid');if(cols.value!=='Auto')grid.style.setProperty('--r7-cols',cols.value);summary.textContent='Choose metrics · '+selected.length+' selected'};
  for(const x of unique){const label=element('label'),check=element('input');check.type='checkbox';check.checked=selected.includes(x[0]);check.onchange=()=>{selected=check.checked?[...new Set([...selected,x[0]])]:selected.filter(k=>k!==x[0]);write(pk('custom'),selected);draw()};label.append(check,document.createTextNode(x[0]));options.append(label)}draw();
 }
-window.P4R7={active,evaluate,publish};
+window.P4R7={active,evaluate,publish,adaptive};
 modeChange();
 })();

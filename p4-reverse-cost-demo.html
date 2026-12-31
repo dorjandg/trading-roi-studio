@@ -418,13 +418,13 @@ function renderAdvancedTables(t,a,b,c,f,g,w,s,tr,groups){const root=el('extra-ma
     clear('Calculating…');
     try{
       const values=Object.fromEntries(names.map(k=>[k,selects.includes(k)?get(k).value:get(k).value===''?NaN:Number(get(k).value)]));
-      result=combined()?P4ChallengeProbability.calculateCombined(values):P4ChallengeProbability.calculate(values);
+      result=combined()?P4ChallengeProbability.calculateCombined({...values,...(window.P4R7?.active()?{adaptive:window.P4R7.adaptive().slice(0,2)}:{})}):P4ChallengeProbability.calculate(values);
       get('pass').textContent=pct(result.passed);
       get('fail').textContent=pct(result.failed);
       get('pending').textContent=pct(result.pending);
       get('rr').textContent='1 : '+fmt(result.rr);
       get('be').textContent=pct(result.breakEven);
-      get('ev').textContent=usd(result.expectancy);
+      get('ev').textContent=usd(result.adaptive&&result.totalTrades?result.phaseRisk.reduce((sum,v)=>sum+v.expectedPnl,0)/result.totalTrades:result.expectancy);
       if(combined()){
         get('p1').textContent=pct(result.p1);get('p2').textContent=result.p2===null?'—':pct(result.p2);
         get('day2').textContent=pct(result.passedByDay[1]||0);
@@ -441,10 +441,11 @@ function renderAdvancedTables(t,a,b,c,f,g,w,s,tr,groups){const root=el('extra-ma
       }
       goalModels={evaluation:combined()?result:savedModel('combined'),funded:funded()?result:savedModel('3')};
       renderRanges();
-      get('status').textContent='Exact path probabilities for entered assumptions (rounded for display). '+(get('apply').disabled?'A required phase rate is below 0.01%; ROI requires positive rates. ':'')+(persist()?'Saved locally.':'Browser storage unavailable.');calc();
+      get('status').textContent=(result.adaptive?'Adaptive exact paths (P1/P2 rules, actual weighted stake). ':window.P4R7?.active()&&!combined()?'Standalone fixed-risk reference; integrated estimates in payout planner. ':'Exact path probabilities for entered assumptions (rounded for display). ')+(get('apply').disabled?'A required phase rate is below 0.01%; ROI requires positive rates. ':'')+(persist()?'Saved locally.':'Browser storage unavailable.');calc();
     }catch(e){clear(e.message);}
   }
   for(const k of names)get(k).addEventListener('input',()=>{clear('Inputs changed. Calculate odds again.');if(!persist())get('status').textContent+=' Browser storage unavailable.';calc();});
+  document.addEventListener('p4-adaptive-edited',()=>clear('Risk settings changed. Calculate odds again; integrated planner recalculates automatically.'));
   stage.addEventListener('change',restore);
   ['person','firm'].forEach(k=>el(k).addEventListener('change',()=>{stage.value='combined';restore();}));
   get('calculate').addEventListener('click',run);
@@ -481,6 +482,20 @@ body.innerHTML='<p class="muted">P3 Big Win → P4 WD → Payout 1 → P5 WD →
 const get=k=>el('mp-'+k), keys=Object.keys(defaults), storage=()=>key()+':topstep-multi:v1';
 const link=document.createElement('label');link.className='muted';link.innerHTML='<input type="checkbox" id="mp-linked" style="width:auto;vertical-align:middle"> Separate P4 / P5 WD';
 get('run').parentElement.before(link);
+// R11: reuse the existing controls and handlers; group only their presentation.
+const [intro,rulesTitle,rulesGrid,bigTitle,bigGrid,wdTitle,wdGrid,legacyNote]=Array.from(body.children).slice(0,8);
+const fold=(id,title,node)=>{const detail=document.createElement('details');detail.id=id;detail.className='mp-fold';const summary=document.createElement('summary');summary.textContent=title;detail.append(summary,node);return detail;};
+const big=document.createElement('div');big.className='mp-big';big.append(bigTitle,bigGrid);
+bigGrid.prepend(get('target').parentElement);
+const rules=fold('mp-account-rules','Account & payout rules',rulesGrid);
+const wd=fold('mp-shared-rules','P4 / P5 · Shared WD strategy',wdGrid);
+const assumptions=body.querySelector(':scope > details');
+assumptions.insertBefore(legacyNote,assumptions.querySelector('p'));
+assumptions.insertBefore(intro,legacyNote);rulesTitle.remove();wdTitle.remove();
+body.prepend(big,rules,link,wd);
+const separateNote=document.createElement('p');separateNote.className='muted mp-separate-note';separateNote.textContent='Separate WD settings: select P4 or P5 in Challenge mode.';
+wd.before(separateNote);
+
 const linkKey=()=>key()+':linked-payouts:v1';
 function toggleLinked(){for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])get(k).disabled=get('linked').checked||!!window.P4R7?.active();}
 get('linked').addEventListener('change',()=>{try{localStorage.setItem(linkKey(),String(get('linked').checked));}catch(e){}toggleLinked();clear('Payout mode changed. Calculate again.');});
@@ -520,7 +535,7 @@ function render(){
  html+='<p class="muted">ROI uses existing target P4 account count as the number to finish all selected payout cycles. Partial payouts from unsuccessful retries are included; evaluation and activation fees counted once per entry. '+(p.goal?'Sample ranges are not guaranteed extrema. No finite guaranteed maximum when retries can fail.':'No completed sampled route; reverse goal not estimable.')+'</p>';
  get('results').innerHTML=html;if(get('linked').checked)document.dispatchEvent(new CustomEvent('p4-linked-result',{detail:{r,p}}));
 }
-get('run').addEventListener('click',()=>{clear('Calculating…');try{const inputs=Object.fromEntries(keys.map(k=>[k,get(k).value]));evaluation=window.P4R7?.active()?window.P4R7.evaluate():evalModel();result=P4TopstepMultiPayout.calculate(inputs,(get('linked').checked||window.P4R7?.active())?{phases:window.P4PayoutPhases.read()}:{});render();get('status').textContent='20,000 seeded sample paths · '+(persist()?'Saved locally.':'Browser storage unavailable.');}catch(e){clear(e.message);}});
+get('run').addEventListener('click',()=>{clear('Calculating…');try{const inputs=Object.fromEntries(keys.map(k=>[k,get(k).value]));evaluation=window.P4R7?.active()?window.P4R7.evaluate():evalModel();result=P4TopstepMultiPayout.calculate(inputs,(get('linked').checked||window.P4R7?.active())?{phases:window.P4PayoutPhases.read(),...(window.P4R7?.active()?{adaptive:window.P4R7.adaptive()[2]}:{})}:{});render();get('status').textContent='20,000 seeded sample paths · '+(persist()?'Saved locally.':'Browser storage unavailable.');}catch(e){clear(e.message);}});
 document.addEventListener('p4-phase-edited',()=>{if(get('linked').checked||window.P4R7?.active())clear('P4/P5 settings changed. Calculate again.');});
 keys.forEach(k=>get(k).addEventListener('input',()=>{const ok=persist();clear('Inputs changed. Calculate again.'+(ok?'':' Browser storage unavailable.'));}));
 ['r1','r2','tr1','tr2','c1','c3','target','prob-apply'].forEach(id=>el(id).addEventListener(id==='prob-apply'?'click':'input',()=>{if(result)clear('Existing evaluation or goal inputs changed. Calculate again.');}));
@@ -591,7 +606,7 @@ keys.forEach(k=>get(k).addEventListener('input',()=>{if(panel.hidden)return;save
 get('calculate').addEventListener('click',()=>{if(panel.hidden||!savedOk)return;const linked=el('mp-linked');if(!window.P4R7?.active()){linked.checked=true;linked.dispatchEvent(new Event('change'));}el('mp-run').click();});
 document.addEventListener('p4-linked-clear',e=>{if(!panel.hidden)clear(e.detail);});
 document.addEventListener('p4-linked-result',e=>{if(panel.hidden)return;const {r,p}=e.detail,i=stage.value==='payout1'?0:1,st=r.stages[i+1],c=r.cycles[i];const fmt2=n=>n==null?'—':Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pct=n=>n==null?'—':fmt2(n*100)+'%',cash=n=>n==null?'—':usd(n),range=n=>n?[n.min,n.average,n.max].map(fmt2).join(' / '):'—';
- const metrics=[['Payout / phase entry',pct(st.conditional)],['Payout / funded start',pct(c.probability)],['Avg. inherited WD',fmt2(st.averageEntryQualifying)],['Avg. balance at entry',cash(st.averageEntryBalance)],['Successful trades · min / avg / max',range(st.successTrades)],['Successful days · min / avg / max',range(st.successDays)],['Avg. gross withdrawal',cash(c.averageGross)],['Avg. cash received',cash(c.averageNet)],['Avg. balance carried forward',cash(c.averageAfter)],['Both payouts / funded start',pct(r.complete)],['Full goal net profit',cash(p.goal?.net)],['Full goal ROI',p.goal?.roi==null?'—':fmt2(p.goal.roi)+'%'],...window.P4PayoutPhases.metrics(r,i)];const grid=document.createElement('div');grid.className='p4-prob-results';for(const [l,v,help] of metrics){const card=document.createElement('div'),label=document.createElement('label'),val=document.createElement('strong');label.textContent=l;val.textContent=v;if(help){card.title=help;card.dataset.p4Help=help;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',help);}card.append(label,val);grid.append(card);}get('results').replaceChildren(grid);get('status').textContent='20,000 sampled paths · full ROI in Payout planner.';});
+ const metrics=[['Payout / phase entry',pct(st.conditional)],['Payout / funded start',pct(c.probability)],['Avg. inherited WD',fmt2(st.averageEntryQualifying)],['Avg. balance at entry',cash(st.averageEntryBalance)],['Successful trades · min / avg / max',range(st.successTrades)],['Successful days · min / avg / max',range(st.successDays)],['Avg. gross withdrawal',cash(c.averageGross)],['Avg. cash received',cash(c.averageNet)],['Avg. balance carried forward',cash(c.averageAfter)],['Both payouts / funded start',pct(r.complete)],['Full goal net profit',cash(p.goal?.net)],['Full goal ROI',p.goal?.roi==null?'—':fmt2(p.goal.roi)+'%'],...window.P4PayoutPhases.metrics(r,i)];const grid=document.createElement('div');grid.className='p4-prob-results';for(const [l,v,help] of metrics){const card=document.createElement('div'),label=document.createElement('label'),val=document.createElement('strong');label.textContent=l;val.textContent=v;if(help){card.dataset.p4Help=help;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',help);}card.append(label,val);grid.append(card);}get('results').replaceChildren(grid);get('status').textContent='20,000 sampled paths · full ROI in Payout planner.';});
 stage.addEventListener('change',restore);['person','firm'].forEach(k=>el(k).addEventListener('change',restore));restore();
 })();</script>
 <style id="p4-context-help-style">
@@ -739,5 +754,74 @@ body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-grid > div:not(
 .r7-custom label{display:flex;gap:4px;align-items:center;font-size:11px}.r7-custom input{width:auto}
 .r7-custom-grid{grid-template-columns:repeat(var(--r7-cols,6),minmax(0,1fr))!important}@media(max-width:700px){.r7-custom-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 .r7-mode-status{font-size:11px;color:var(--label)}
+
+#r12-risk{margin:8px 0;border:1px solid var(--border);border-radius:8px;padding:6px}
+#r12-risk .r12-phase{padding:5px 0;border-top:1px solid var(--border)}
+#r12-risk .p4-prob-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#r12-risk .r12-sub{margin:6px 0 3px;font-size:12px;font-weight:600}
+#r12-risk label{white-space:normal}
+#r12-risk .r12-return{grid-column:1/-1;max-width:240px}
+#r12-risk [hidden]{display:none!important}
+@media(max-width:800px){#r12-risk .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#r12-risk .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><script src="/p4-integrated.js"></script><script src="/p4-integrated-ui.js"></script>
+
+<style id="p4-r11-planner-style">
+#mp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}#mp-body>*{min-width:0}
+#mp-body>.mp-big{padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
+#mp-body>.mp-big h4{margin:0 0 5px;color:var(--text);font-size:13px}
+#mp-body .p4-prob-grid{margin:0;gap:6px}
+#mp-body .p4-prob-grid label{font-size:11px}
+#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#mp-body>.mp-fold,#mp-body>details:not(.mp-fold){border:1px solid var(--border);border-radius:6px;padding:5px 8px;margin:0}
+#mp-body>details>summary{cursor:pointer;font-size:12px;font-weight:650;color:var(--text);padding:3px 0}
+#mp-body>.mp-fold[open]>.p4-prob-grid{margin-top:7px}
+#mp-body>label:has(> #mp-linked){display:flex;align-items:center;gap:6px;margin:0;padding:2px 0;font-size:12px}
+#mp-body #mp-linked{margin:0;flex:none;accent-color:#247a61}
+#mp-body>.mp-separate-note{display:none;margin:0}
+#mp-body:has(#mp-linked:checked)>.mp-separate-note,body[data-r7-active] #mp-body>.mp-separate-note{display:block}
+#mp-body:has(#mp-linked:checked)>#mp-shared-rules,body[data-r7-active] #mp-body>#mp-shared-rules{display:none}
+#mp-body>.mini-actions{margin:0}
+#mp-body>#mp-status{margin:0}
+#mp-body>#mp-results:empty{display:none}
+#mp-body>#mp-results{border-top:1px solid var(--border);padding-top:4px}
+@media(max-width:800px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#mp-body>.mp-big{padding:6px}}
+</style>
+<style id="p4-r16-compact-style">
+/* Compact visual density only; retain responsive grids, scrolling tables and touch controls. */
+#extra-challenge{font-size:12px;line-height:1.25}
+#extra-challenge details>summary,#extra-challenge #mp-body details>summary{font-size:11px;line-height:1.3;font-weight:600;padding:2px 0}
+#extra-challenge #topstep-multi{padding:4px 6px;margin-bottom:3px}
+#extra-challenge #r12-risk{padding:4px;margin:3px 0}
+#extra-challenge #r12-risk .r12-phase{padding:2px 0}
+#extra-challenge #r12-risk .r12-sub{font-size:11px;margin:3px 0 2px}
+#extra-challenge #mp-body{gap:3px}
+#extra-challenge #mp-body>details,#extra-challenge #mp-body>.mp-big{padding:3px 5px}
+#extra-challenge h4,#extra-challenge #mp-body>.mp-big h4{font-size:11px;margin:3px 0}
+#extra-challenge p,#extra-challenge .muted,#extra-challenge #prob-status{font-size:10px;line-height:1.3;margin:2px 0}
+#extra-challenge .p4-prob-grid,#extra-challenge .p4-prob-results,#extra-challenge #mp-body .p4-prob-grid{gap:3px 5px;margin:2px 0}
+#extra-challenge .p4-prob-grid label,#extra-challenge .p4-prob-results label,#extra-challenge #mp-body .p4-prob-grid label{font-size:10px;margin:0 0 2px}
+#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select{height:24px;min-height:24px;font-size:11px;padding:2px 5px;border-radius:4px}
+#extra-challenge .p4-prob-results>div{padding:3px 5px}
+#extra-challenge .p4-prob-results strong{font-size:13px}
+#extra-challenge .mini-actions{margin:3px 0;gap:4px}
+#extra-challenge button,#extra-challenge .mini-actions button{padding:3px 7px;font-size:11px;min-height:24px}
+#extra-challenge .r7-group{margin-top:3px}
+#extra-challenge .r7-group h4{font-size:11px;margin:2px 0}
+.r7-table th,.r7-table td{font-size:11px;padding:2px 4px;line-height:1.25}
+#extra-challenge .goal-range th,#extra-challenge .goal-range td{padding:2px 4px}
+#extra-challenge .goal-range{padding:4px;margin:3px 0}
+#extra-challenge .goal-range h3{font-size:11px;margin:0 0 3px}
+#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1000px){#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select{height:44px;min-height:44px;padding:5px 6px;font-size:14px}
+#extra-challenge button,#extra-challenge .mini-actions button{min-height:44px;font-size:12px}
+#extra-challenge details>summary,#extra-challenge #mp-body details>summary{padding:5px 0;font-size:12px}
+#extra-challenge .p4-prob-grid label,#extra-challenge .p4-prob-results label,#extra-challenge #mp-body .p4-prob-grid label{font-size:11px}
+}
+@media(pointer:coarse){#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select,#extra-challenge button,#extra-challenge .mini-actions button{min-height:44px}#extra-challenge details>summary,#extra-challenge #mp-body details>summary{min-height:26px}}
+</style>
 </body></html>
