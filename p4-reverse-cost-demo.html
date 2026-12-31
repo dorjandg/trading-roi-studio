@@ -788,4 +788,40 @@ body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-grid > div:not(
 @media(max-width:800px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#mp-body>.mp-big{padding:6px}}
 </style>
+<style id="p4-r16-compact-style">
+/* Compact visual density only; retain responsive grids, scrolling tables and touch controls. */
+#extra-challenge{font-size:12px;line-height:1.25}
+#extra-challenge details>summary,#extra-challenge #mp-body details>summary{font-size:11px;line-height:1.3;font-weight:600;padding:2px 0}
+#extra-challenge #topstep-multi{padding:4px 6px;margin-bottom:3px}
+#extra-challenge #r12-risk{padding:4px;margin:3px 0}
+#extra-challenge #r12-risk .r12-phase{padding:2px 0}
+#extra-challenge #r12-risk .r12-sub{font-size:11px;margin:3px 0 2px}
+#extra-challenge #mp-body{gap:3px}
+#extra-challenge #mp-body>details,#extra-challenge #mp-body>.mp-big{padding:3px 5px}
+#extra-challenge h4,#extra-challenge #mp-body>.mp-big h4{font-size:11px;margin:3px 0}
+#extra-challenge p,#extra-challenge .muted,#extra-challenge #prob-status{font-size:10px;line-height:1.3;margin:2px 0}
+#extra-challenge .p4-prob-grid,#extra-challenge .p4-prob-results,#extra-challenge #mp-body .p4-prob-grid{gap:3px 5px;margin:2px 0}
+#extra-challenge .p4-prob-grid label,#extra-challenge .p4-prob-results label,#extra-challenge #mp-body .p4-prob-grid label{font-size:10px;margin:0 0 2px}
+#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select{height:24px;min-height:24px;font-size:11px;padding:2px 5px;border-radius:4px}
+#extra-challenge .p4-prob-results>div{padding:3px 5px}
+#extra-challenge .p4-prob-results strong{font-size:13px}
+#extra-challenge .mini-actions{margin:3px 0;gap:4px}
+#extra-challenge button,#extra-challenge .mini-actions button{padding:3px 7px;font-size:11px;min-height:24px}
+#extra-challenge .r7-group{margin-top:3px}
+#extra-challenge .r7-group h4{font-size:11px;margin:2px 0}
+.r7-table th,.r7-table td{font-size:11px;padding:2px 4px;line-height:1.25}
+#extra-challenge .goal-range th,#extra-challenge .goal-range td{padding:2px 4px}
+#extra-challenge .goal-range{padding:4px;margin:3px 0}
+#extra-challenge .goal-range h3{font-size:11px;margin:0 0 3px}
+#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1000px){#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+#extra-challenge #r12-risk #r15-optimizer .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select{height:44px;min-height:44px;padding:5px 6px;font-size:14px}
+#extra-challenge button,#extra-challenge .mini-actions button{min-height:44px;font-size:12px}
+#extra-challenge details>summary,#extra-challenge #mp-body details>summary{padding:5px 0;font-size:12px}
+#extra-challenge .p4-prob-grid label,#extra-challenge .p4-prob-results label,#extra-challenge #mp-body .p4-prob-grid label{font-size:11px}
+}
+@media(pointer:coarse){#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select,#extra-challenge button,#extra-challenge .mini-actions button{min-height:44px}#extra-challenge details>summary,#extra-challenge #mp-body details>summary{min-height:26px}}
+</style>
 </body></html>
