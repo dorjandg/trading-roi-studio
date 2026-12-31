@@ -25,6 +25,7 @@ const evalFields=['wr','loss','win','target','drawdown','dailyLoss','mode','dail
 const defaults={wr:'40',loss:'1000',win:'1500',target:'3000',drawdown:'2000',dailyLoss:'1000',mode:'eod',dailyMode:'stop',trades:'1',profitCap:'1500',days:'10'};
 const fundedFields=['target','drawdown','drawdownMode','dailyMode','cap','split','cycles','days','batch','largeWr','largeLoss','largeWin','largeDaily','largeTrades','qualWr','qualLoss','qualWin','qualDaily','qualTrades'];
 let current=null,evaluationInput=null,timer=null,locked=false;
+const sequenceDefaults={third:'25',fourth:'25',afterWinSecond:'25',afterWinThird:'25',afterWinFourth:'25',recoveryWin:'100'};
 const riskDefaults={mode:'fixed',normal:'2000',upper:'1500',middle:'1000',lower:'500',upperRate:'75',middleRate:'50',lowerRate:'25',belowRate:'0',first:'50',afterWin:'50',consecutive:'25'};
 const riskFields=[
  ['normal','Return to normal ($)','Remaining drawdown allowance required for full drawdown-based risk. Actual firm loss floor is never reset.'],
@@ -39,28 +40,44 @@ const riskFields=[
  ['afterWin','Loss after win (%)','Risk on next trade after a loss immediately following a win.'],
  ['consecutive','2+ losses (%)','Risk after at least two consecutive losses. A win clears the loss sequence; drawdown limits still apply.']
 ];
+const sequenceFields=[
+ ['third','L L L · risk (%)','Third consecutive loss from start; applies before the next trade.'],
+ ['fourth','4+ losses · risk (%)','Fourth or later consecutive loss from start.'],
+ ['afterWinSecond','W L L · risk (%)','Second consecutive loss after a winning trade.'],
+ ['afterWinThird','W L L L · risk (%)','Third consecutive loss after a winning trade.'],
+ ['afterWinFourth','W + 4 losses · risk (%)','Fourth or later consecutive loss after a winning trade.'],
+ ['recoveryWin','L W · recovery risk (%)','Next trade after recovering with one win following losses; drawdown limit can still reduce this risk.']
+];
 const riskRoot=element('details');riskRoot.id='r12-risk';riskRoot.hidden=true;
 riskRoot.append(element('summary','P1–P3 · Adaptive risk & recovery'));
 note(riskRoot,'Separate phase rules. P1/P2 share evaluation balance; P3 starts fresh.');
-const riskHelp=element('details');riskHelp.append(element('summary','How recovery works'));note(riskHelp,'P1/P2 share base trade settings and loss history. Standalone phase calculators remain fixed-risk references. Combined mode uses the smaller stake from drawdown and loss sequence rules. Take profit scales with stake, rounded to cents. Zero stake stops work; fixed mode preserves the original model.');riskRoot.append(riskHelp);
+const riskHelp=element('details');riskHelp.append(element('summary','How recovery works'));note(riskHelp,'P1/P2 share base trade settings and loss history. P1/P2 sequence: separate loss runs starting before or after a win; the first recovery win can have its own risk cap. Loss history carries across days and P1/P2. Standalone phase calculators remain fixed-risk references. Combined mode uses the smaller stake from drawdown and loss sequence rules. Take profit scales with stake, rounded to cents. Zero stake stops work; fixed mode preserves the original model.');riskRoot.append(riskHelp);
 const riskInputs=[];
 for(let i=0;i<3;i++){
  const d=element('details',undefined,'r12-phase');d.append(element('summary',['P1 · First winning day','P2 · Challenge completion','P3 · Big Win'][i]));
  const select=element('select');select.id='r12-mode-'+(i+1);
  for(const [v,l] of [['fixed','Fixed risk'],['drawdown','Drawdown tiers'],['streak','Loss sequence'],['combined','Combined adaptive']]){const o=element('option',l);o.value=v;select.append(o)}
  const lab=element('label','Risk mode');lab.htmlFor=select.id;d.append(lab,select);const a={mode:select};riskInputs.push(a);
- for(const [heading,fields] of [['Drawdown recovery',riskFields.slice(0,8)],['Loss sequence',riskFields.slice(8)]]){
+ const sequenceGroups=i<2?[
+  ['Loss run · from start',[['first','L · risk (%)',riskFields[8][2]],['consecutive','L L · risk (%)','Second consecutive loss from start.'],...sequenceFields.slice(0,2)]],
+  ['Loss run · after win',[['afterWin','W L · risk (%)',riskFields[9][2]],...sequenceFields.slice(2,5)]],
+  ['Recovery after a win',[sequenceFields[5]]]
+ ]:[['Loss sequence',riskFields.slice(8)]];
+ for(const [heading,fields] of [['Drawdown recovery',riskFields.slice(0,8)],...sequenceGroups]){
   const section=element('div');section.dataset.r12Group=heading;section.append(element('div',heading,'r12-sub'));const grid=element('div',undefined,'p4-prob-grid');section.append(grid);d.append(section);
-  for(const [k,l,help] of fields){const wrap=element('div'),label=element('label',l),input=element('input');input.id='r12-'+(i+1)+'-'+k;input.type='number';input.min='0';input.max=k.endsWith('Rate')||['first','afterWin','consecutive'].includes(k)?'100':'10000000';input.step='0.01';label.htmlFor=input.id;if(k==='normal')wrap.className='r12-return';for(const n of [input,label]){n.dataset.p4Help=help;n.setAttribute('aria-description',help)}label.dataset.p4HelpLabel='';wrap.append(label,input);grid.append(wrap);a[k]=input}
+  for(const [k,l,help] of fields){const wrap=element('div'),label=element('label',l),input=element('input');input.id='r12-'+(i+1)+'-'+k;input.type='number';input.min='0';input.max=k.endsWith('Rate')||['first','afterWin','consecutive'].includes(k)||k in sequenceDefaults?'100':'10000000';input.step='0.01';label.htmlFor=input.id;if(k==='normal')wrap.className='r12-return';for(const n of [input,label]){n.dataset.p4Help=help;n.setAttribute('aria-description',help)}label.dataset.p4HelpLabel='';wrap.append(label,input);grid.append(wrap);a[k]=input}
  }
  const visibility=()=>{for(const group of d.querySelectorAll('[data-r12-group]'))group.hidden=group.dataset.r12Group==='Drawdown recovery'?!['drawdown','combined'].includes(select.value):!['streak','combined'].includes(select.value)};
  select.addEventListener('change',visibility);d.r12Visibility=visibility;riskRoot.append(d);
 }
+const compareBox=element('details');compareBox.id='r14-compare';compareBox.append(element('summary','P1/P2 · Compare trade risk sequences'));
+note(compareBox,'Same evaluation inputs and unchanged P3–P5 simulation for every row. Presets use progressive 75/50/25/10% or defensive 50/25/10/0% after losses (both loss origins); recovery-win caps are 75% and 50%. Compare estimates only; no strategy is applied.');
+const compareRun=element('button','Compare sequences');compareRun.type='button';compareRun.id='r14-compare-run';const compareOut=element('div');compareOut.id='r14-compare-results';compareBox.append(compareRun,compareOut);riskRoot.append(compareBox);
 mp.querySelector('#mp-body').prepend(riskRoot);
 // New per-profile namespace; never modify legacy risk drafts or cloud keys.
 let riskStorageOK=true;
 function adaptive(){if(!riskStorageOK)throw Error('Adaptive settings could not be saved. Calculation stopped.');return riskInputs.map(a=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,v.value])))}
-function restoreRisk(){riskStorageOK=true;const stored=read(pk('adaptive:v1'),[]);riskInputs.forEach((a,i)=>{for(const [k,v] of Object.entries(a))v.value=typeof stored?.[i]?.[k]==='string'?stored[i][k]:riskDefaults[k];if(!a.mode.value)a.mode.value='fixed';riskRoot.querySelectorAll('.r12-phase')[i].r12Visibility()});}
+function restoreRisk(){riskStorageOK=true;const stored=read(pk('adaptive:v1'),[]);riskInputs.forEach((a,i)=>{for(const [k,v] of Object.entries(a))v.value=typeof stored?.[i]?.[k]==='string'?stored[i][k]:k in sequenceDefaults?(k==='recoveryWin'?'100':typeof stored?.[i]?.consecutive==='string'?stored[i].consecutive:sequenceDefaults[k]):riskDefaults[k];if(!a.mode.value)a.mode.value='fixed';riskRoot.querySelectorAll('.r12-phase')[i].r12Visibility()});}
 function saveRisk(){const draft=riskInputs.map(a=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,v.value])));riskStorageOK=write(pk('adaptive:v1'),draft);document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));schedule()}
 riskRoot.addEventListener('input',saveRisk);
 
@@ -74,10 +91,10 @@ function cards(root,items){const grid=element('div',undefined,'p4-prob-results')
 function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
 function note(root,s){root.append(element('p',s,'muted'))}
 function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
-function clear(message){current=null;for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
+function clear(message){current=null;compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
 function schedule(){if(!active()||locked)return;clearTimeout(timer);clear('Inputs changed · recalculating…');timer=setTimeout(()=>{if(active())$('mp-run').click()},220)}
 function modeChange(){
- clearTimeout(timer);const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
+ clearTimeout(timer);compareOut.replaceChildren();const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
  restoreRisk();riskRoot.hidden=mode.value!=='integrated';document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));
  document.body.toggleAttribute('data-r7-active',mode.value==='integrated');targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
  for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])$('mp-'+k).disabled=active()||$('mp-linked').checked;
@@ -110,6 +127,19 @@ function publish(r,e,batch){
  current={m,r,e,p,fixed,batch:Number(batch),config:{evaluation:{...evaluationInput},funded:Object.fromEntries(fundedFields.map(k=>[k,$('mp-'+k).value])),phases:window.P4PayoutPhases.read(),adaptive:riskConfig,fee1:m.fee1,fee3:m.fee3,goal:m.target}};
  render(current);document.dispatchEvent(new CustomEvent('p4-linked-result',{detail:{r,p}}));status.textContent='Updated · exact evaluation + 20,000 funded samples';
 }
+compareRun.onclick=()=>{
+ compareOut.replaceChildren();
+ if(!active()||!current){note(compareOut,'Wait for the integrated calculation to finish.');return;}
+ const c=current,d=c.config.evaluation,x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));
+ const variants=P4ChallengeProbability.compareEvaluationStrategies(x,c.config.adaptive.slice(0,2));
+ const rows=variants.map(({name,result:e,error})=>{
+  if(error)return [name,'—','—','—','—','—','—','—','—','—','—',error];
+  const m=P4Integrated.project(e,c.r,{fee1:c.m.fee1,fee3:c.m.fee3,goal:c.m.target,wr:x.wr/100});
+  return [name,pct(e.p1),pct(e.p2),pct(e.passed),pct(e.failed),pct(e.pending),fmt(e.totalTrades),fmt(e.totalDays),pct(m.q),money(m.goal?.cost),m.perAttempt.roi==null?'—':fmt(m.perAttempt.roi)+'%','Estimate'];
+ });
+ table(compareOut,['Strategy','P1','P2 / P1','Eval pass','Eval fail','Unfinished','Trades / eval','Days / eval','Both payouts','Goal fees','ROI','Status'],rows);
+ note(compareOut,'Evaluation probabilities are exact for entered assumptions. Both-payout probability and ROI use the same sampled funded outcomes. Goal fees include retries; unavailable when no successful route exists. No guarantee of real trading results.');
+};
 function render(c){
  if(!active())return;const {m,r,e,p}=c,g=m.goal,a=m.perAttempt,rows=m.rows,cycles=m.cycle,D=containers;
  for(const root of Object.values(D))root.replaceChildren();
