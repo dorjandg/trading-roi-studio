@@ -22,5 +22,57 @@ function project(e,r,x){
 }
 const atLeast=(p,n)=>n<=0?0:p>=1?1:p<=0?0:-Math.expm1(n*Math.log1p(-p));
 const attempts=(p,confidence)=>p<=0?null:p>=1?1:Math.ceil(Math.log1p(-confidence)/Math.log1p(-p));
-return {project,div,atLeast,attempts};
+// R15: bounded deterministic hypothesis search; never writes inputs, storage or network.
+function optimizerPlan(config,options={}){
+ const scope=options.scope??'p12',increment=Number(options.increment??10),budget=Number(options.budget??64),sensitivity=Number(options.sensitivity??5),objective=options.objective??'pass',style=options.style??'both';
+ if(!['p1','p2','p12','p3','all'].includes(scope)||![5,10,25].includes(increment)||!Number.isInteger(budget)||budget<2||budget>(['p3','all'].includes(scope)?64:256)||!Number.isFinite(sensitivity)||sensitivity<0||sensitivity>25||!['pass','cost','days','trades','roi','robust'].includes(objective)||!['both','streak','combined'].includes(style))throw Error('Invalid optimizer limits. Choose 2–256 combinations (2–64 when P3 is searched), 5/10/25% step and 0–25 point sensitivity.');
+ const phases=scope==='all'?[0,1,2]:scope==='p12'?[0,1]:[Number(scope.slice(1))-1];
+ if(!Array.isArray(config.adaptive)||config.adaptive.length!==3)throw Error('Three phase rules required.');
+ const original=JSON.parse(JSON.stringify(config.adaptive)),copy=()=>JSON.parse(JSON.stringify(original));
+ const grid=Array.from({length:100/increment+1},(_,i)=>100-i*increment),seq=[];
+ // Generate monotone loss schedules, then sample systematically across the finite grid.
+ for(const a of grid)for(const b of grid.filter(v=>v<=a))for(const c of grid.filter(v=>v<=b))for(const d of grid.filter(v=>v<=c))seq.push([a,b,c,d]);
+ const modes=style==='both'?['streak','combined']:[style];
+ function pool(i){
+  const p=original[i],out=[p,{...p,mode:'fixed'}],max=budget*2;
+  for(let n=0;n<Math.min(max,seq.length*grid.length*modes.length);n++){
+   // Quantile-stratified indices and deterministic coprime offset spread across tiers.
+   const s=seq[Math.floor(n*seq.length/max)%seq.length],after=seq[(Math.floor(n*seq.length/max)+Math.floor(seq.length/3)*(n%3))%seq.length],rec=grid[(n*7+3)%grid.length];
+   const [a,b,c,d]=s,[w,x,y,z]=after,mode=modes[n%modes.length];
+   out.push(i===2?{...p,mode,first:a,consecutive:b,afterWin:w}:{...p,mode,first:a,consecutive:b,third:c,fourth:d,afterWin:w,afterWinSecond:x,afterWinThird:y,afterWinFourth:z,recoveryWin:rec});
+  }
+  return [...new Map(out.map(v=>[JSON.stringify(v),v])).values()];
+ }
+ const pools=phases.map(pool),total=pools.reduce((a,b)=>a*b.length,1),rows=[],seen=new Set();
+ function add(rules,label){const k=JSON.stringify(rules);if(!seen.has(k)&&rows.length<budget){seen.add(k);rows.push({rules,label})}}
+ add(copy(),'Current settings');const fixed=copy();phases.forEach(i=>fixed[i]={...fixed[i],mode:'fixed'});add(fixed,'Fixed risk reference');
+ // First include individual-phase alternatives, then a bounded spread of cross-phase combinations.
+ const single=Math.max(1,Math.floor(budget/4/phases.length));
+ for(let j=0;j<single;j++)for(let k=0;k<phases.length;k++){const r=copy(),p=pools[k];r[phases[k]]=p[2+Math.floor(j*Math.max(1,p.length-2)/single)]??p[0];add(r,'Grid '+(rows.length+1))}
+ const remaining=budget-rows.length;
+ for(let j=0;j<remaining*4&&rows.length<budget;j++){let index=Math.floor(j*total/Math.max(1,remaining*4));const r=copy();for(let k=0;k<phases.length;k++){const p=pools[k];r[phases[k]]=p[(index+(j*17)*(k+1))%p.length];index=Math.floor(index/p.length)}add(r,'Grid '+(rows.length+1))}
+ return {scope,phases,increment,budget,sensitivity,objective,style,rows,poolCombinations:total};
+}
+function optimizerSession(config,options,engines){
+ const plan=optimizerPlan(config,options),{evaluation,funded,phases,fee1,fee3,goal}=JSON.parse(JSON.stringify(config)),E=engines.evaluation,M=engines.funded;
+ const evaluationCache=new Map(),fundedCache=new Map();
+ function run(candidate,shift){
+  const ex={...evaluation,wr:Math.max(0,Math.min(100,Number(evaluation.wr)+(plan.phases.some(i=>i<2)?shift:0)))},fx={...funded,largeWr:Math.max(0,Math.min(100,Number(funded.largeWr)+(plan.phases.includes(2)?shift:0)))};
+  for(const k of Object.keys(ex))if(!['mode','dailyMode'].includes(k))ex[k]=Number(ex[k]);
+  const ek=JSON.stringify([ex,candidate.rules.slice(0,2)]),fk=JSON.stringify([fx,candidate.rules[2]]);
+  if(!evaluationCache.has(ek))evaluationCache.set(ek,E.calculateCombined({...ex,adaptive:candidate.rules.slice(0,2)}));
+  if(!fundedCache.has(fk))fundedCache.set(fk,M.calculate(fx,{phases,adaptive:candidate.rules[2],trials:20000}));
+  const e=evaluationCache.get(ek),f=fundedCache.get(fk),m=project(e,f,{fee1:Number(fee1),fee3:Number(fee3),goal:Number(goal),wr:ex.wr/100});
+  const pass=plan.scope==='p1'?e.p1:plan.scope==='p2'?e.p2:plan.scope==='p3'?f.stages[0].completed:plan.scope==='all'?m.q:e.passed;
+  return {pass,p1:e.p1,p2:e.p2,evaluation:e.passed,fail:e.failed,pending:e.pending,p3:f.stages[0].completed,both:m.q,first:m.first,trades:m.goal?.trades??null,days:m.goal?.days??null,cost:m.goal?.cost??null,roi:m.perAttempt.roi,net:m.goal?.net??null};
+ }
+ function evaluate(candidate){try{const base=run(candidate,0),low=plan.sensitivity?run(candidate,-plan.sensitivity):base,high=plan.sensitivity?run(candidate,plan.sensitivity):base;return {...candidate,base,low,high,worst:[base.pass,low.pass,high.pass].every(Number.isFinite)?Math.min(base.pass,low.pass,high.pass):null};}catch(e){return {...candidate,error:String(e.message||e)}}}
+ function rank(rows){
+  const metric=r=>plan.objective==='robust'?r.worst:r.base?.[plan.objective],min=['cost','days','trades'].includes(plan.objective);
+  return rows.filter(r=>!r.error&&Number.isFinite(metric(r))).slice().sort((a,b)=>(min?1:-1)*(metric(a)-metric(b))||((b.worst??-1)-(a.worst??-1))||a.label.localeCompare(b.label));
+ }
+ return {plan,evaluate,rank};
+}
+
+return {project,div,atLeast,attempts,optimizerPlan,optimizerSession};
 });

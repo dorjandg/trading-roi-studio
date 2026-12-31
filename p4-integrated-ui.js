@@ -73,6 +73,48 @@ for(let i=0;i<3;i++){
 const compareBox=element('details');compareBox.id='r14-compare';compareBox.append(element('summary','P1/P2 · Compare trade risk sequences'));
 note(compareBox,'Same evaluation inputs and unchanged P3–P5 simulation for every row. Presets use progressive 75/50/25/10% or defensive 50/25/10/0% after losses (both loss origins); recovery-win caps are 75% and 50%. Compare estimates only; no strategy is applied.');
 const compareRun=element('button','Compare sequences');compareRun.type='button';compareRun.id='r14-compare-run';const compareOut=element('div');compareOut.id='r14-compare-results';compareBox.append(compareRun,compareOut);riskRoot.append(compareBox);
+// R15 optimizer is isolated from risk-input persistence and never applies a result.
+const optimizer=element('details');optimizer.id='r15-optimizer';optimizer.append(element('summary','P1–P3 · Strategy optimizer'));
+const optionsGrid=element('div',undefined,'p4-prob-grid');optimizer.append(optionsGrid);
+function optSelect(id,label,choices,selected){
+ const wrap=element('div'),l=element('label',label),s=element('select');s.id=id;l.htmlFor=id;
+ for(const [v,t] of choices){const o=element('option',t);o.value=v;s.append(o)}s.value=selected;wrap.append(l,s);optionsGrid.append(wrap);return s;
+}
+const optScope=optSelect('r15-scope','Optimize phase',[['p12','P1 + P2'],['p1','P1'],['p2','P2'],['p3','P3'],['all','P1–P3']],'p12');
+const optObjective=optSelect('r15-objective','Rank by',[['pass','Highest pass rate'],['robust','Best worst-case pass rate'],['cost','Lowest goal fees'],['days','Fewest goal days'],['trades','Fewest goal trades'],['roi','Highest ROI']],'pass');
+const optStep=optSelect('r15-step','Risk increment',[['5','5%'],['10','10%'],['25','25%']],'10');
+const optBudget=optSelect('r15-budget','Combinations (limit)',[['16','16'],['32','32'],['64','64'],['128','128'],['256','256']],'64');
+const optSensitivity=optSelect('r15-sensitivity','Win-rate sensitivity',[['0','None'],['5','±5 points'],['10','±10 points'],['15','±15 points']],'5');
+const optStyle=optSelect('r15-style','Risk methods',[['both','Sequence + combined'],['streak','Sequence only'],['combined','Combined only']],'both');
+note(optimizer,'Ranks bounded grid samples, not every possible strategy. Current and fixed references are included. P1/P2 share win rate; P3 has its own. P4/P5 rules remain fixed. Fees, trades and trading days include retries to reach your selected two-payout account goal.');
+const optRun=element('button','Run optimizer'),optCancel=element('button','Cancel');optRun.type=optCancel.type='button';optRun.id='r15-run';optCancel.id='r15-cancel';optCancel.hidden=true;optimizer.append(optRun,optCancel);
+const optStatus=element('p','','muted');optStatus.setAttribute('role','status');optStatus.id='r15-status';const optOut=element('div');optOut.id='r15-results';optimizer.append(optStatus,optOut);riskRoot.append(optimizer);
+let optGeneration=0;
+function invalidateOptimizer(message='Settings changed. Run optimizer again.'){optGeneration++;optRun.disabled=false;optCancel.hidden=true;optOut.replaceChildren();optStatus.textContent=message}
+optimizer.addEventListener('input',e=>e.stopPropagation());optimizer.addEventListener('change',e=>{e.stopPropagation();if(optScope.value==='p3'||optScope.value==='all'){if(Number(optBudget.value)>64)optBudget.value='64'}for(const o of optBudget.options)o.disabled=(optScope.value==='p3'||optScope.value==='all')&&Number(o.value)>64;invalidateOptimizer()});
+optCancel.onclick=()=>invalidateOptimizer('Cancelled. No settings changed.');
+const riskSummary=(r,i)=>{if(r.mode==='fixed')return 'Fixed';if(r.mode==='drawdown')return 'Drawdown only';return (r.mode==='combined'?'Combined · ':'Sequence · ')+(i===2?'L '+r.first+'/'+r.consecutive+'%; WL '+r.afterWin+'%':'L '+[r.first,r.consecutive,r.third,r.fourth].join('/')+'%; WL '+[r.afterWin,r.afterWinSecond,r.afterWinThird,r.afterWinFourth].join('/')+'%; LW '+r.recoveryWin+'%')};
+optRun.onclick=async()=>{
+ if(!active()||!current){invalidateOptimizer('Wait for integrated calculation.');return}
+ invalidateOptimizer('Preparing search…');const token=optGeneration,c=current;optRun.disabled=true;optCancel.hidden=false;
+ try{
+  const session=P4Integrated.optimizerSession(c.config,{scope:optScope.value,objective:optObjective.value,increment:Number(optStep.value),budget:Number(optBudget.value),sensitivity:Number(optSensitivity.value),style:optStyle.value},{evaluation:P4ChallengeProbability,funded:P4TopstepMultiPayout});
+  const rows=[];for(const candidate of session.plan.rows){await new Promise(r=>setTimeout(r,0));if(token!==optGeneration||current!==c||!active())return;rows.push(session.evaluate(candidate));optStatus.textContent='Evaluated '+rows.length+' / '+session.plan.rows.length+' combinations…'}
+  if(token!==optGeneration||current!==c)return;
+  const ranked=session.rank(rows),failed=rows.filter(r=>r.error),top=ranked.slice(0,10);
+  optStatus.textContent='Completed '+rows.length+' combinations · '+ranked.length+' ranked · '+failed.length+' calculation errors · '+(rows.length-failed.length-ranked.length)+' unavailable objective';
+  if(!top.length){note(optOut,'No rankable result for this objective. Adjust assumptions or search limits.');return}
+  const headers=['Rank','Strategy','Pass','Low WR','High WR','Worst','Eval fail','Eval unfinished','P3 pass','Both payouts','Goal trades','Goal days','Goal fees','ROI'];
+  const display=(r,label)=>[label,r.label,pct(r.base.pass),pct(r.low.pass),pct(r.high.pass),pct(r.worst),pct(r.base.fail),pct(r.base.pending),pct(r.base.p3),pct(r.base.both),fmt(r.base.trades),fmt(r.base.days),money(r.base.cost),r.base.roi==null?'—':fmt(r.base.roi)+'%'];
+  table(optOut,headers,top.map((r,i)=>display(r,String(i+1))));
+  const reference=rows.filter(r=>!r.error&&['Current settings','Fixed risk reference'].includes(r.label));if(reference.length){note(optOut,'References (not restricted to top ten)');table(optOut,headers,reference.map(r=>display(r,'—')))}
+  const detail=element('details');detail.append(element('summary','Top ranked risk sequences'));for(const r of top){const box=element('div',undefined,'r7-group');box.append(element('h4',r.label));for(const i of session.plan.phases)note(box,'P'+(i+1)+' · '+riskSummary(r.rules[i],i));detail.append(box)}optOut.append(detail);
+  note(optOut,'Pass = '+({p1:'P1 milestone',p2:'P2 conditional on P1',p12:'combined evaluation',p3:'P3 funded target',all:'both payouts per evaluation'})[session.plan.scope]+'. Low/high rates are clamped to 0–100%; worst is the minimum of the three estimates. P3 and payout estimates use 20,000 seeded paths per distinct scenario, not actual market outcomes. No settings are applied.');
+  if(failed.length){const d=element('details');d.append(element('summary','Calculation errors · '+failed.length));for(const r of failed.slice(0,10))note(d,r.label+': '+r.error);optOut.append(d)}
+ }catch(e){if(token===optGeneration)optStatus.textContent=String(e.message||e)}
+ finally{if(token===optGeneration){optRun.disabled=false;optCancel.hidden=true}}
+};
+
 mp.querySelector('#mp-body').prepend(riskRoot);
 // New per-profile namespace; never modify legacy risk drafts or cloud keys.
 let riskStorageOK=true;
@@ -91,10 +133,10 @@ function cards(root,items){const grid=element('div',undefined,'p4-prob-results')
 function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
 function note(root,s){root.append(element('p',s,'muted'))}
 function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
-function clear(message){current=null;compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
+function clear(message){current=null;invalidateOptimizer();compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
 function schedule(){if(!active()||locked)return;clearTimeout(timer);clear('Inputs changed · recalculating…');timer=setTimeout(()=>{if(active())$('mp-run').click()},220)}
 function modeChange(){
- clearTimeout(timer);compareOut.replaceChildren();const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
+ clearTimeout(timer);invalidateOptimizer();compareOut.replaceChildren();const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
  restoreRisk();riskRoot.hidden=mode.value!=='integrated';document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));
  document.body.toggleAttribute('data-r7-active',mode.value==='integrated');targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
  for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])$('mp-'+k).disabled=active()||$('mp-linked').checked;
@@ -114,6 +156,7 @@ const vals=(s,k)=>s.goal?s.goal[k]:null;
 const total=(m,k)=>m.goal?m.goal[k]:null;
 const fee=(id)=>{const v=phaseValue(id);if(v==='')throw Error('Enter '+id+' fee.');return Number(v)};
 function publish(r,e,batch){
+ invalidateOptimizer();
  const goal=phaseValue('target');if(goal==='')throw Error('Enter target accounts.');
  const m=P4Integrated.project(e,r,{fee1:fee('c1'),fee3:fee('c3'),goal:Number(goal),wr:e.assumptionWinRate});
  const p=P4TopstepMultiPayout.portfolio(r,{p1:e.p1*100,p2:(e.p2??0)*100,tr1:e.p1Trades,tr2:e.p2Trades??0,fee1:m.fee1,fee3:m.fee3,batch,goal:m.target,evaluationDays:e.totalDays});
