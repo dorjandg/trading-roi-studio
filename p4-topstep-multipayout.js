@@ -42,9 +42,13 @@ function simulate(n,random,ledger=false){
  let balance=0,peak=0,floor=-n.drawdown,day=0,qualified=0,lastPost=0,cycle=0,targetHit=false,status='unfinished',trades=0,wins=0,losses=0,gross=0,net=0;
  const stages=Array.from({length:n.cycles+1},()=>({entered:false,completed:false,trades:0,days:0,wins:0,losses:0,qualifiedDays:0,losingDays:0,otherDays:0}));
  stages[0].entered=true;const payouts=[],history=[];
+ // Separate accounting ledger: never changes trade, eligibility or random decisions.
+ const phaseLedger=n.phases?stages.map(()=>null):null;
+ function openPhase(i,b){if(phaseLedger&&phaseLedger[i]===null)phaseLedger[i]={opening:b,closing:b,gross:0,cash:0};}
+ openPhase(0,balance);
  for(day=1;day<=n.days;day++){
   const stage=!targetHit?0:cycle+1, st=stages[stage],rule=n.phases?.[cycle],threshold=rule?.threshold??QUAL,s=stage===0?n.large:(rule?.strategy??n.qual);st.entered=true;st.days++;
-  const start=balance;let dead=false;
+  openPhase(stage,balance);const start=balance;let dead=false;
   for(let j=0;j<s.trades;j++){
    const win=random()<s.wr;balance+=win?s.win:-s.loss;trades++;st.trades++;if(win){wins++;st.wins++;}else{losses++;st.losses++;}
    // Equality breaches the floor. After the initial payout it remains fixed at zero.
@@ -55,29 +59,31 @@ function simulate(n,random,ledger=false){
    if(stage===0&&balance>=n.target)break;
    if(stage!==0&&balance-start>=threshold)break;
   }
+  if(phaseLedger)phaseLedger[stage].closing=balance;
   const netDay=balance-start;
   if(!dead&&netDay>=threshold)st.qualifiedDays++;else if(netDay<0)st.losingDays++;else st.otherDays++;
   if(dead){status='failed';if(ledger)history.push({day,stage,balance,floor,qualified,failed:true});break;}
   if(cycle===0&&n.mode==='eod'){peak=Math.max(peak,balance);floor=Math.min(0,peak-n.drawdown);}
   if(balance-start>=threshold)qualified++;
-  if(!targetHit&&balance>=n.target){if(rule?.additional!==null&&rule?.additional!==undefined)qualified=netDay>=threshold?1:0;targetHit=true;st.completed=true;stages[1].entered=true;if(n.phases){stages[1].entryBalance=balance;stages[1].entryQualifying=qualified;}}
+  if(!targetHit&&balance>=n.target){if(rule?.additional!==null&&rule?.additional!==undefined)qualified=netDay>=threshold?1:0;targetHit=true;st.completed=true;stages[1].entered=true;openPhase(1,balance);if(n.phases){stages[1].entryBalance=balance;stages[1].entryQualifying=qualified;}}
   // A target day itself can complete the fifth qualifying day; no extra risk is required.
   if(targetHit){
    const amount=rule?phaseEligible(balance,qualified,cycle,lastPost,rule):eligible(balance,qualified,cycle,lastPost,n.cap);
    if(amount){
     const before=balance;balance-=amount;lastPost=balance;const received=Math.round(amount*n.split);gross+=amount;net+=received;
+    if(phaseLedger){const l=phaseLedger[cycle+1];l.closing=balance;l.gross+=amount;l.cash+=received;}
     payouts.push({day,gross:amount,received,before,after:balance,qualifyingDays:qualified});cycle++;qualified=0;floor=0;
     stages[cycle].entered=true;stages[cycle].completed=true;
     if(ledger)history.push({day,stage,balance,floor,qualified,payout:amount});
     if(cycle===n.cycles){status='complete';break;}
-    stages[cycle+1].entered=true;if(n.phases){stages[cycle+1].entryBalance=balance;stages[cycle+1].entryQualifying=0;}continue;
+    stages[cycle+1].entered=true;openPhase(cycle+1,balance);if(n.phases){stages[cycle+1].entryBalance=balance;stages[cycle+1].entryQualifying=0;}continue;
    }
   }
   if(ledger)history.push({day,stage,balance,floor,qualified,netDay:balance-start});
   // Independent phase budget; shared funded horizon remains a further upper bound.
   if(stage>0&&rule?.horizon!==null&&rule?.horizon!==undefined&&st.days>=rule.horizon){status='unfinished';break;}
  }
- return {status,cycle,balance,gross,net,trades,wins,losses,days:Math.min(day,n.days),stages,payouts,history};
+ return {status,cycle,balance,gross,net,trades,wins,losses,days:Math.min(day,n.days),stages,payouts,history,...(phaseLedger?{phaseLedger}:{})};
 }
 const stat=()=>({n:0,sum:0,min:Infinity,max:-Infinity});
 function add(s,v){s.n++;s.sum+=v;s.min=Math.min(s.min,v);s.max=Math.max(s.max,v);}
@@ -89,18 +95,33 @@ function calculate(inputs,options={}){
  const cycles=Array.from({length:n.cycles},()=>({count:0,gross:0,net:0,before:0,after:0,day:stat()}));
  const totals={complete:0,failed:0,unfinished:0,trades:0,days:0,wins:0,losses:0,gross:0,net:0,balance:0,payouts:0};
  const successTrades=stat(),successDays=stat();
+ const profit=n.phases?stage.map(()=>({opening:0,closing:0,gross:0,cash:0,winningProfit:0,losingLoss:0,tradingPnl:0})):null;
+ const strategies=n.phases?[n.large,...n.phases.map(p=>p.strategy)]:null;
  for(let i=0;i<count;i++){
   const r=simulate(n,random);totals[r.status]++;for(const k of ['trades','days','wins','losses','gross','net','balance'])totals[k]+=r[k];totals.payouts+=r.cycle;
   if(r.status==='complete'){add(successTrades,r.trades);add(successDays,r.days);}
   const terminal=r.stages.findLastIndex(s=>s.entered&&!s.completed);
   if(terminal>=0&&r.status!=='complete')stage[terminal][r.status]++;
   r.stages.forEach((s,j)=>{const a=stage[j];if(s.entered){a.entered++;a.entryBalance+=s.entryBalance??0;a.entryQualifying+=s.entryQualifying??0;}if(s.completed){a.completed++;add(a.successTrades,s.trades);add(a.successDays,s.days);}for(const k of ['trades','days','wins','losses','qualifiedDays','losingDays','otherDays'])a[k]+=s[k];});
+  if(profit)r.phaseLedger.forEach((l,j)=>{
+   if(!l)return;
+   const st=r.stages[j],a=profit[j],s=strategies[j];
+   const winningProfit=st.wins*s.win,losingLoss=st.losses*s.loss,tradingPnl=winningProfit-losingLoss;
+   if(l.opening+tradingPnl-l.gross!==l.closing)throw Error('Funded phase balance reconciliation failed');
+   for(const k of ['opening','closing','gross','cash'])a[k]+=l[k];
+   a.winningProfit+=winningProfit;a.losingLoss+=losingLoss;a.tradingPnl+=tradingPnl;
+  });
   r.payouts.forEach((p,j)=>{const a=cycles[j];a.count++;a.gross+=p.gross;a.net+=p.received;a.before+=p.before;a.after+=p.after;add(a.day,p.day);});
  }
  const mean={};for(const k of ['trades','days','wins','losses','payouts'])mean[k]=totals[k]/count;for(const k of ['gross','net'])mean[k]=totals[k]/count/100;
  // Failed accounts have no remaining withdrawable balance; pending/complete balance only is shown separately.
  return {trials:count,complete:totals.complete/count,failed:totals.failed/count,unfinished:totals.unfinished/count,mean,successTrades:read(successTrades),successDays:read(successDays),
   stages:stage.map(s=>({entered:s.entered/count,completed:s.completed/count,conditional:s.entered?s.completed/s.entered:null,trades:s.trades/count,days:s.days/count,wins:s.wins/count,losses:s.losses/count,successTrades:read(s.successTrades),successDays:read(s.successDays),qualifiedDays:s.qualifiedDays/count,losingDays:s.losingDays/count,otherDays:s.otherDays/count,failed:s.failed/count,unfinished:s.unfinished/count,...(n.phases?{averageEntryBalance:s.entered?s.entryBalance/s.entered/100:null,averageEntryQualifying:s.entered?s.entryQualifying/s.entered:null}:{})})),
+  ...(profit?{fundedProfit:profit.map((p,i)=>{
+   const s=strategies[i],entries=stage[i].entered,expectancy=(s.wr*s.win-(1-s.wr)*s.loss)/100;
+   const perEntry=Object.fromEntries(Object.entries(p).map(([k,v])=>[k,entries?v/entries/100:null]));
+   return {phase:i+3,entryProbability:entries/count,winRate:s.wr,breakEven:s.loss/(s.win+s.loss),expectancy,expectedPhasePnl:entries?expectancy*stage[i].trades/entries:null,perEntry,perFundedStart:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v/count/100]))};
+  })}:{}),
   baseline:n.phases?.map((rule,i)=>rule.horizon===null?null:wdBaseline(rule,i===0?rule.additional:rule.required))??null,
   cycles:cycles.map(c=>({probability:c.count/count,grossPerStart:c.gross/count/100,netPerStart:c.net/count/100,averageGross:c.count?c.gross/c.count/100:null,averageNet:c.count?c.net/c.count/100:null,averageBefore:c.count?c.before/c.count/100:null,averageAfter:c.count?c.after/c.count/100:null,day:read(c.day)}))};
 }
