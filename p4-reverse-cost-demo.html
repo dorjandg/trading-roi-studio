@@ -471,7 +471,7 @@ function renderAdvancedTables(t,a,b,c,f,g,w,s,tr,groups){const root=el('extra-ma
 'use strict';
 const host=el('extra-challenge'), panel=document.createElement('details');
 panel.id='topstep-multi'; panel.className='topstep-multi'; panel.innerHTML='<summary>Topstep · Payout planner</summary><div id="mp-body"></div>';
-host.prepend(panel);
+host.append(panel);
 const body=el('mp-body'), defaults={target:3500,drawdown:2000,drawdownMode:'eod',dailyMode:'stop',cap:2000,split:90,cycles:2,days:60,batch:3,largeWr:15,largeLoss:500,largeWin:3500,largeDaily:1000,largeTrades:1,qualWr:40,qualLoss:150,qualWin:150,qualDaily:300,qualTrades:1};
 const options=(a)=>a.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('');
 const field=(id,label,min,max,step=1,opts=null)=>'<div><label for="mp-'+id+'">'+label+'</label>'+(opts?'<select id="mp-'+id+'">'+options(opts)+'</select>':'<input type="number" id="mp-'+id+'" min="'+min+'" max="'+max+'" step="'+step+'">')+'</div>';
