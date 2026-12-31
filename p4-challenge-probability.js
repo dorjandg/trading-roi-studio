@@ -79,14 +79,14 @@
     if (!Number.isInteger(x.days)||x.days<1||x.days>100||!Number.isInteger(x.trades)||x.trades<1||x.trades>20) throw Error('Use 1–100 days and 1–20 trades per day.');
     if (!['static','eod','close'].includes(x.mode)||!['fail','stop'].includes(x.dailyMode)) throw Error('Select valid loss rules.');
     const p=x.wr/100, cap=500000;
-    let operations=0, passed=0, failed=0, p1=0, p1Trades=0, p2TradeMass=0,totalDays=0,p1Stats=null,successStats=null;
+    let operations=0, passed=0, failed=0, p1=0, p1Trades=0, p2TradeMass=0,totalDays=0,p1DayMass=0,p2DayMass=0,p1Stats=null,successStats=null;
     let states=new Map([['0,0,0',[0,0,false,1,zero(6)]]]);
     const passedByDay=Array(x.days).fill(0);
     const add=(map,b,h,reached,m,a)=>{const k=b+','+h+','+Number(reached),old=map.get(k);if(old){if(m>0)old[4]=merge(old[4],a);old[3]+=m;}else map.set(k,[b,h,reached,m,m>0?a.map(t=>t.slice()):null]);};
     for(let d=0;d<x.days && states.size;d++){
       const next=new Map();
       for(const [start,peak,reached,mass,stats] of states.values()){
-        totalDays+=mass;
+        totalDays+=mass;if(reached)p2DayMass+=mass;else p1DayMass+=mass;
         let intra=new Map();add(intra,start,peak,reached,mass,stats);
         for(let t=0;t<x.trades && intra.size;t++){
           const more=new Map();
@@ -117,7 +117,7 @@
     }
     const pending=[...states.values()].reduce((n,s)=>n+s[3],0);
     if(Math.abs(passed+failed+pending-1)>1e-8||passed>p1+1e-8)throw Error('Probability totals did not reconcile.');
-    return {passed:probability(passed),failed:probability(failed),pending:probability(pending),p1:probability(p1),p2:p1>0?probability(passed/p1):null,p1Trades,p2Trades:p1>0?p2TradeMass/p1:null,totalTrades:p1Trades+p2TradeMass,totalDays,p1Completion:pair(p1Stats,p1,0),p2Completion:pair(successStats,passed,2),completion:pair(successStats,passed,4),confidenceDays:confidenceDays(passedByDay),passedByDay:passedByDay.map(probability),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
+    return {passed:probability(passed),failed:probability(failed),pending:probability(pending),p1:probability(p1),p2:p1>0?probability(passed/p1):null,p1Trades,p2Trades:p1>0?p2TradeMass/p1:null,p1Days:p1DayMass,p2Days:p1>0?p2DayMass/p1:null,totalTrades:p1Trades+p2TradeMass,totalDays,p1Completion:pair(p1Stats,p1,0),p2Completion:pair(successStats,passed,2),completion:pair(successStats,passed,4),confidenceDays:confidenceDays(passedByDay),passedByDay:passedByDay.map(probability),rr:win/loss,breakEven:loss/(win+loss),expectancy:(p*win-(1-p)*loss)/100,operations};
   }
   // Payout-goal planning for independent sequential evaluations:
   // each evaluation consumes its own P1+P2 work, and P3 work only if funded.

@@ -1,0 +1,124 @@
+/* R7 presentation adapter. Same funded planner result feeds every integrated panel. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id),active=()=>document.body.hasAttribute('data-r7-active');
+const pk=s=>key()+':r7:'+s,read=(k,f)=>{try{const v=localStorage.getItem(k);return v===null?f:JSON.parse(v)}catch(e){return f}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const fmt=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—',money=n=>typeof n==='number'&&Number.isFinite(n)?usd(n):'—',pct=n=>n===null||n===undefined?'—':fmt(n*100)+'%',div=P4Integrated.div;
+const title=['P1 · First winning day','P2 · Challenge completion','P3 · Big Win','P4 · WD / Payout 1','P5 · WD / Payout 2'];
+const short=['P1','P2','P3','P4','P5'];
+const element=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+const mode=element('select');mode.id='r7-mode';mode.setAttribute('aria-label','Calculation model');
+for(const [v,l] of [['legacy','Legacy single payout'],['integrated','P1–P5 · Two payouts']]){const o=element('option',l);o.value=v;mode.append(o)}
+const status=element('span','');status.id='r7-status';status.setAttribute('role','status');
+const modeRow=element('div',undefined,'r7-mode-row');const lab=element('label','Calculation model');lab.htmlFor=mode.id;modeRow.append(lab,mode,status);
+document.querySelector('.p4-profile').append(modeRow);
+const containers={};const names=['dashboard','details','funnel','breakEven','scenarios','strategies','finance','account','efficiency','threshold','productivity','risk','budget','time','comparison','matrix','ranking','custom'];
+for(const k of names){const panel=document.querySelector('details[data-panel="'+k+'"]');for(const child of Array.from(panel.children))if(child.tagName!=='SUMMARY')child.dataset.r7Legacy='';const root=element('div');root.id='r7-'+k;root.dataset.r7Only='';panel.append(root);containers[k]=root;}
+const inputs=document.querySelector('details[data-panel=inputs] .p4inputs');
+const inNote=element('p','In two-payout mode, P1/P2 come from Combined P1 + P2 settings, and P3–P5 from the Topstep planner. Legacy pass rates and gross payout are not used.','muted');inNote.dataset.r7Only='';inputs.prepend(inNote);
+for(const id of ['r1','r2','r3','tr1','tr2','tr3']){const n=$(id);n.dataset.r7Legacy='';const out=element('output','—','r7-inline');out.id='r7-input-'+id;out.dataset.r7Only='';n.after(out)}
+for(const n of [4,5]){const grid=inputs.querySelector('.phase-grid');for(const [tag,v,id] of [['div','P'+n,''],['output','—','r7-input-r'+n],['output','—','r7-input-tr'+n],['span','0','']]){const x=element(tag,v,'r7-inline');x.dataset.r7Only='';if(id)x.id=id;grid.append(x)}}
+for(const id of ['withdrawal','split']){const n=$(id);n.dataset.r7Legacy='';inputs.querySelector('label[for="'+id+'"]').dataset.r7Legacy='';}
+const targetLabel=inputs.querySelector('label[for=target]'),legacyTarget=targetLabel.textContent;
+const mp=$('topstep-multi'),host=$('extra-challenge'),stage=$('prob-stage');
+const evalFields=['wr','loss','win','target','drawdown','dailyLoss','mode','dailyMode','trades','profitCap','days'];
+const defaults={wr:'40',loss:'1000',win:'1500',target:'3000',drawdown:'2000',dailyLoss:'1000',mode:'eod',dailyMode:'stop',trades:'1',profitCap:'1500',days:'10'};
+const fundedFields=['target','drawdown','drawdownMode','dailyMode','cap','split','cycles','days','batch','largeWr','largeLoss','largeWin','largeDaily','largeTrades','qualWr','qualLoss','qualWin','qualDaily','qualTrades'];
+let current=null,evaluationInput=null,timer=null,locked=false;
+function evaluationDraft(){
+ if(stage.value==='combined')return Object.fromEntries(evalFields.map(k=>[k,$('prob-'+k).value]));
+ const stored=read(key()+':challenge:v1:combined',null)||read(key()+':challenge:v1:1',null)||{};
+ return Object.fromEntries(evalFields.map(k=>[k,typeof stored[k]==='string'?stored[k]:defaults[k]]));
+}
+function evaluate(){if(!window.P4PayoutPhases.valid())throw Error('Winning-day settings not persisted; calculation stopped.');const d=evaluationDraft();evaluationInput=d;const x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));const e=P4ChallengeProbability.calculateCombined(x);e.assumptionWinRate=x.wr/100;return e;}
+function cards(root,items){const grid=element('div',undefined,'p4-prob-results');for(const [l,v,help] of items){const card=element('div'),label=element('label',l),val=element('strong',v);const tip=help||'Model estimate: '+l+'. Expected values include retries where goal totals are shown; not actual results.';card.title=tip;card.dataset.p4Help=tip;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',tip);card.append(label,val);grid.append(card)}root.append(grid);return grid}
+function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
+function note(root,s){root.append(element('p',s,'muted'))}
+function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
+function clear(message){current=null;for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
+function schedule(){if(!active()||locked)return;clearTimeout(timer);clear('Inputs changed · recalculating…');timer=setTimeout(()=>{if(active())$('mp-run').click()},220)}
+function modeChange(){
+ clearTimeout(timer);const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
+ document.body.toggleAttribute('data-r7-active',mode.value==='integrated');targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
+ for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])$('mp-'+k).disabled=active()||$('mp-linked').checked;
+ host.toggleAttribute('data-r7-bigwin',active()&&stage.value==='3');
+ if(active()){mp.open=true;schedule()}else{current=null;const old=$('mp-results');old.replaceChildren();$('mp-status').textContent='Calculate for this profile.';}
+}
+mode.addEventListener('change',()=>{if(!write(pk('mode'),mode.value)){status.textContent='Browser storage unavailable';return}modeChange()});
+stage.addEventListener('change',()=>{host.toggleAttribute('data-r7-bigwin',active()&&stage.value==='3');if(active()&&stage.value==='3')mp.open=true;});
+for(const id of ['person','firm'])$(id).addEventListener('change',modeChange);
+document.addEventListener('p4-linked-clear',e=>{if(active()){clear(e.detail||'Calculate again.')}});
+document.addEventListener('p4-phase-edited',schedule);
+document.addEventListener('input',e=>{const id=e.target.id||'';if(!active())return;if(['target','c1','c3'].includes(id)||id.startsWith('mp-')||id.startsWith('pp-')||stage.value==='combined'&&evalFields.some(k=>id==='prob-'+k))schedule()});
+document.addEventListener('change',e=>{if(active()&&e.target.id?.startsWith('adv-')&&current)render(current)});
+$('mp-run').addEventListener('click',()=>clearTimeout(timer),true);
+const range=(x)=>x?[fmt(x.min),fmt(x.average),fmt(x.max)]:['—','—','—'];
+const vals=(s,k)=>s.goal?s.goal[k]:null;
+const total=(m,k)=>m.goal?m.goal[k]:null;
+const fee=(id)=>{const v=phaseValue(id);if(v==='')throw Error('Enter '+id+' fee.');return Number(v)};
+function publish(r,e,batch){
+ const goal=phaseValue('target');if(goal==='')throw Error('Enter target accounts.');
+ const m=P4Integrated.project(e,r,{fee1:fee('c1'),fee3:fee('c3'),goal:Number(goal),wr:e.assumptionWinRate});
+ const p=P4TopstepMultiPayout.portfolio(r,{p1:e.p1*100,p2:(e.p2??0)*100,tr1:e.p1Trades,tr2:e.p2Trades??0,fee1:m.fee1,fee3:m.fee3,batch,goal:m.target,evaluationDays:e.totalDays});
+ current={m,r,e,p,batch:Number(batch),config:{evaluation:{...evaluationInput},funded:Object.fromEntries(fundedFields.map(k=>[k,$('mp-'+k).value])),phases:window.P4PayoutPhases.read(),fee1:m.fee1,fee3:m.fee3,goal:m.target}};
+ render(current);document.dispatchEvent(new CustomEvent('p4-linked-result',{detail:{r,p}}));status.textContent='Updated · exact evaluation + 20,000 funded samples';
+}
+function render(c){
+ if(!active())return;const {m,r,e,p}=c,g=m.goal,a=m.perAttempt,rows=m.rows,cycles=m.cycle,D=containers;
+ for(const root of Object.values(D))root.replaceChildren();
+ rows.forEach((s,i)=>{$('r7-input-r'+(i+1)).textContent=pct(s.conditional);$('r7-input-tr'+(i+1)).textContent=fmt(s.tradesPerEntry)});
+ const headline=[['Gross withdrawals',money(g?.gross)],['Your income (after split)',money(g?.income)],['Total costs',money(g?.cost)],['Net profit',money(g?.net)],['Net ROI',g?.roi==null?'—':fmt(g.roi)+'%'],['Total expected trades',fmt(g?.trades)]];
+ cards(D.dashboard,headline);if(!g)note(D.dashboard,'No sampled route completes both payouts. Goal totals are unavailable; per-attempt probabilities remain valid estimates.');
+ group(D.dashboard,'Payouts · all attempts',[['Payout 1 cash',money(cycles[0].income)],['Payout 2 cash',money(cycles[1].income)],['Both payouts / evaluation',pct(m.q)]]);
+ const outcome=element('div');D.dashboard.append(outcome);
+ const filter=element('select');filter.id='r7-trade-filter';filter.setAttribute('aria-label','Show phases');for(const [i,l] of [['all','All phases'],...short.map((x,i)=>[String(i+1),x])]){const o=element('option',l);o.value=i;filter.append(o)}filter.value=read(pk('filter'),'all');if(!filter.value)filter.value='all';const control=element('div',undefined,'r7-trade-controls');control.append(element('span','Expected trade outcomes'),filter);outcome.append(control);const tradeBody=element('div');outcome.append(tradeBody);
+ function tradeRender(){tradeBody.replaceChildren();const selected=rows.filter(s=>filter.value==='all'||String(s.phase)===filter.value);const sum=k=>g?selected.reduce((n,s)=>n+s.goal[k],0):null;cards(tradeBody,[['Total trades',fmt(sum('trades'))],['Winning trades',fmt(sum('wins'))],['Losing trades',fmt(sum('losses'))]]);table(tradeBody,['Phase','Win rate','Trades','Wins','Losses','Account-days'],selected.map(s=>[short[s.phase-1],pct(s.winRate),fmt(vals(s,'trades')),fmt(vals(s,'wins')),fmt(vals(s,'losses')),fmt(vals(s,'days'))]));}
+ filter.onchange=()=>{write(pk('filter'),filter.value);tradeRender()};tradeRender();
+ note(D.dashboard,'Expected values include failed and unfinished retries; account-days are sequential, not elapsed calendar days.');
+ cards(D.details,[['Expected total cost',money(g?.cost)],['Cost / both-payout account',money(g?div(g.cost,m.target):null)]]);
+ table(D.details,['Phase','Entries','Pass %','Reached','Not advanced','Tr./entry','Trades','Wins','Losses','Days','Cost'],[...rows.map(s=>[short[s.phase-1],fmt(vals(s,'entry')),pct(s.conditional),fmt(vals(s,'pass')),fmt(g?s.goal.entry-s.goal.pass:null),fmt(s.tradesPerEntry),fmt(vals(s,'trades')),fmt(vals(s,'wins')),fmt(vals(s,'losses')),fmt(vals(s,'days')),money(vals(s,'fee'))]),['Total','—','—','—','—','—',fmt(g?.trades),fmt(g?.wins),fmt(g?.losses),fmt(g?.days),money(g?.cost)]]);
+ const payoutRows=cycles.map(s=>['Payout '+(s.phase-3),fmt(s.expectedCount),pct(s.chance),money(s.before),money(s.averageGross),money(s.averageNet),money(s.after),money(s.gross),money(s.income)]);
+ table(D.details,['Payout','Count','Chance / eval.','Avg eligible balance','Avg withdrawal','Avg cash','Avg remaining','Total gross','Total cash'],payoutRows);
+ note(D.details,'The second payout uses the actual remaining balance on each simulated path. Conditional average balances are not reconstructed by subtracting averages across different account cohorts.');
+ const copy=element('button','Copy summary');copy.onclick=()=>navigator.clipboard.writeText(['Two-payout model',...headline.map(x=>x.join(': ')),...payoutRows.map(x=>x.join(' | '))].join('\n')).catch(()=>{});D.details.append(copy);
+ table(D.funnel,['Phase','Reach / evaluation','Advance / entry','Expected entries','Expected completions'],rows.map(s=>[title[s.phase-1],pct(s.entry),pct(s.conditional),fmt(vals(s,'entry')),fmt(vals(s,'pass'))]));cards(D.funnel,[['Eval → funded',pct(m.fund)],['Eval → Payout 1',pct(m.first)],['Eval → both payouts',pct(m.q)]]);
+ const profitItems=[...headline,['Net margin',pct(div(a.net,a.income))],['Cash / fees',fmt(div(a.income,a.cost))+'×'],['Firm share',money(g?g.gross-g.income:null)],['Net / evaluation',money(a.net)],['Cash / payout',money(div(a.income,a.payouts))]];
+ cards(D.finance,profitItems);cards(D.account,[['Expected evaluations',fmt(g?.attempts)],['Funded entries',fmt(g?.funded)],['Payout 1 count',fmt(cycles[0].expectedCount)],['Payout 2 count',fmt(cycles[1].expectedCount)],['Eval → funded',pct(m.fund)],['Eval → both',pct(m.q)]]);
+ table(D.account,['Phase','Entries','Completions','Not advanced'],rows.map(s=>[short[s.phase-1],fmt(vals(s,'entry')),fmt(vals(s,'pass')),fmt(g?s.goal.entry-s.goal.pass:null)]));
+ cards(D.efficiency,[['Total fees',money(g?.cost)],['Evaluation fees',money(vals(rows[0],'fee'))],['Activation fees',money(vals(rows[2],'fee'))],['Cost / funded',money(div(a.cost,m.fund))],['Cost / payout',money(div(a.cost,a.payouts))],['Cost / trade',money(div(a.cost,a.trades))]]);
+ const breakItems=[['Break-even cash / evaluation',money(a.cost)],['Break-even total gross / payout',money(a.income>0&&a.gross>0&&a.payouts>0?a.cost/(a.income/a.gross)/a.payouts:null)],['Maximum evaluation fee',money(a.income-m.fund*m.fee3)],['Maximum activation fee',money(div(a.income-m.fee1,m.fund))],['Break-even effective split',pct(div(a.cost,a.gross))],['Cash buffer / evaluation',money(a.net)]];
+ cards(D.breakEven,breakItems);cards(D.threshold,breakItems);note(D.threshold,'Negative maximum fee or effective split above 100% indicates infeasibility under these estimates; no claim about required trade win rates.');
+ cards(D.productivity,[['Total trades',fmt(g?.trades)],['Winning trades',fmt(g?.wins)],['Losing trades',fmt(g?.losses)],['Trades / payout',fmt(div(a.trades,a.payouts))],['Net / trade',money(div(a.net,a.trades))]]);
+ table(D.productivity,['Phase','Expected trades','Wins','Losses','Win rate'],rows.map(s=>[short[s.phase-1],fmt(vals(s,'trades')),fmt(vals(s,'wins')),fmt(vals(s,'losses')),pct(s.winRate)]));
+ const n=advanced.attempts,b=advanced.budget,cap=a.cost>0?Math.floor(b/a.cost):null,need=advanced.goal>0&&a.net>0?Math.ceil(advanced.goal/a.net):advanced.goal===0?0:null;
+ cards(D.risk,[['At least one Payout 1',pct(P4Integrated.atLeast(m.first,n))],['At least one full goal',pct(P4Integrated.atLeast(m.q,n))],['No complete account',pct(1-P4Integrated.atLeast(m.q,n))],['Expected complete accounts',fmt(n*m.q)],['Expected payout count',fmt(n*a.payouts)],['Failed / evaluation',pct(m.failed)],['Unfinished / evaluation',pct(m.unfinished)],...([.5,.9,.95].map(x=>['Attempts for '+Math.round(x*100)+'% complete chance',fmt(P4Integrated.attempts(m.q,x))]))]);
+ cards(D.budget,[['Budget attempts (expected fees)',fmt(cap)],['Budget payout count',fmt(cap===null?null:cap*a.payouts)],['Budget net',money(cap===null?null:cap*a.net)],['Income goal attempts',fmt(need)],['Expected goal fees',money(need===null?null:need*a.cost)],['Expected goal payouts',fmt(need===null?null:need*a.payouts)]]);note(D.budget,'Budget is based on expected fees, not a guaranteed spending maximum.');
+ const timeRows=rows.map(s=>[short[s.phase-1],...range(s.successTrades),...range(s.successDays)]);
+ table(D.time,['Successful phase','Trades min','Avg','Max','Days min','Avg','Max'],timeRows);
+ table(D.time,['Full goal (incl. retries)','Trades low','Avg','Max','Days low','Avg','Max'],[['Both payouts',fmt(m.lowTrades),fmt(g?.trades),m.maxLabel,fmt(m.lowDays),fmt(g?.days),m.maxLabel]]);
+ cards(D.time,[['Sequential account-days',fmt(g?.days)],['Aggregate trades/day time proxy',fmt(g?g.trades/advanced.daily:null)],['Budget sequential days',fmt(cap===null?null:cap*a.days)],['Income goal sequential days',fmt(need===null?null:need*a.days)]]);note(D.time,'Phase ranges are conditional on reaching each milestone; funded extrema are sampled, not guaranteed. Full goal average includes retries; elapsed days depend on concurrency.');
+ cards(D.comparison,[['Net / evaluation',money(a.net)],['Fees / evaluation',money(a.cost)],['Cash / evaluation',money(a.income)],['ROI benchmark',a.roi==null?'—':fmt(a.roi)+'%'],['Payout 1 chance',pct(m.first)],['Both payouts chance',pct(m.q)],['Trades / attempt',fmt(a.trades)]]);
+ const fees=[.5,1,1.5,2],feeNet=(f,h)=>a.income-f-m.fund*h;
+ table(D.matrix,['Eval fee / Activation',...fees.map(x=>money(m.fee3*x))],fees.map(x=>[money(m.fee1*x),...fees.map(y=>money(feeNet(m.fee1*x,m.fee3*y)))]));note(D.matrix,'Net per evaluation for alternative fees; identical trade and payout assumptions.');
+ strategyPanels(c);
+ const metrics=[...headline,...profitItems.slice(6),...breakItems,...rows.flatMap(s=>[[short[s.phase-1]+' win rate',pct(s.winRate)],[short[s.phase-1]+' trades',fmt(vals(s,'trades'))],[short[s.phase-1]+' wins',fmt(vals(s,'wins'))],[short[s.phase-1]+' losses',fmt(vals(s,'losses'))],[short[s.phase-1]+' account-days',fmt(vals(s,'days'))],[short[s.phase-1]+' pass',pct(s.conditional)]]),...cycles.flatMap(s=>[['Payout '+(s.phase-3)+' cash',money(s.income)],['Payout '+(s.phase-3)+' remaining balance',money(s.after)]])];
+ for(const [k,root] of Object.entries(D)){if(k==='custom')continue;for(const cell of root.querySelectorAll('.p4-prob-results>div')){const l=cell.querySelector('label'),v=cell.querySelector('strong');if(l&&v)metrics.push([l.textContent,v.textContent]);}}
+ for(const s of rows){for(const [unit,stat] of [['trades',s.successTrades],['days',s.successDays]])for(const [label,k] of [['min','min'],['avg','average'],['max','max']])metrics.push([short[s.phase-1]+' '+unit+' '+label,fmt(stat?.[k])]);}
+ for(const x of cycles){const label='Payout '+(x.phase-3);metrics.push([label+' eligible balance',money(x.before)],[label+' avg withdrawal',money(x.averageGross)],[label+' avg cash',money(x.averageNet)],[label+' chance',pct(x.chance)]);}
+ custom(D.custom,metrics);
+ const planner=$('mp-results');planner.replaceChildren();group(planner,'Integrated goal · two payouts',headline);group(planner,'Probability / evaluation',[['P1 pass',pct(rows[0].conditional)],['P2 after P1',pct(rows[1].conditional)],['P3 after funding',pct(rows[2].conditional)],['P4 after Big Win',pct(rows[3].conditional)],['P5 after Payout 1',pct(rows[4].conditional)],['Both payouts',pct(m.q)],['Failed',pct(m.failed)],['Unfinished',pct(m.unfinished)]]);table(planner,['Phase','Completion / entry','Trades / entry','Days / entry'],rows.map(s=>[short[s.phase-1],pct(s.conditional),fmt(s.tradesPerEntry),fmt(s.daysPerEntry)]));table(planner,['Payout','Chance / eval.','Avg gross','Avg cash','Avg balance left'],cycles.map(s=>['Payout '+(s.phase-3),pct(s.chance),money(s.averageGross),money(s.averageNet),money(s.after)]));table(planner,['Successful phase','Trades min','Avg','Max','Days min','Avg','Max'],timeRows);table(planner,['Full goal (incl. retries)','Trades low','Avg','Max','Days low','Avg','Max'],[['Both payouts',fmt(m.lowTrades),fmt(g?.trades),m.maxLabel,fmt(m.lowDays),fmt(g?.days),m.maxLabel]]);group(planner,'Already-funded batch',[['At least one Payout 1',pct(p.batch.first)],['At least one full cycle goal',pct(p.batch.all)],['Expected payouts',fmt(p.batch.expectedPayouts)],['Cash after split',money(p.batch.net)],['Expected trades',fmt(p.batch.trades)],['Sequential account-days',fmt(p.batch.days)]]);note(planner,'All integrated panels use this same calculation. P1/P2 exact paths; P3–P5 seeded sampled paths.');
+}
+function strategyPanels(c){const {m}=c,D=containers,stored=read(pk('strategies'),[]),list=Array.isArray(stored)?stored:[];const input=element('input');input.placeholder='Strategy name';input.setAttribute('aria-label','Integrated strategy name');const b=element('button','Save comparison');b.onclick=()=>{const name=input.value.trim();if(!name||!current)return;const x={name:name.slice(0,80),net:m.perAttempt.net,roi:m.perAttempt.roi,q:m.q,first:m.first,trades:m.perAttempt.trades,cost:m.perAttempt.cost,income:m.perAttempt.income,configuration:c.config};if(write(pk('strategies'),[...list,x].slice(-50)))render(current)};const row=element('div',undefined,'r7-trade-controls');row.append(input,b);D.strategies.append(row);
+ const valid=list.filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.net)&&Number.isFinite(x.q));table(D.strategies,['Saved strategy','Net / eval.','ROI','Both payouts'],valid.map(x=>[x.name,money(x.net),x.roi==null?'—':fmt(x.roi)+'%',pct(x.q)]));note(D.strategies,'Saved integrated snapshots are separate from legacy strategies. They retain full assumptions for comparison; legacy strategy loading remains available in single-payout mode.');
+ if(valid.length){const select=element('select');select.setAttribute('aria-label','Delete integrated snapshot');valid.forEach((x,i)=>{const o=element('option',x.name);o.value=String(i);select.append(o)});const del=element('button','Delete snapshot');del.onclick=()=>{const target=valid[Number(select.value)];if(target&&write(pk('strategies'),list.filter(x=>x!==target)))render(current)};const bar=element('div',undefined,'r7-trade-controls');bar.append(select,del);D.strategies.append(bar);}
+ const a=m.perAttempt,all=[{name:'Current',net:a.net,roi:a.roi,q:m.q,first:m.first,trades:a.trades,cost:a.cost,income:a.income},...valid];const comparison=all.map(x=>[x.name,money(x.cost),money(x.income),money(x.net),x.roi==null?'—':fmt(x.roi)+'%',pct(x.first),pct(x.q),fmt(x.trades)]);
+ table(D.scenarios,['Scenario','Fees / eval.','Cash / eval.','Net / eval.','ROI','Payout 1','Both','Trades / eval.'],comparison);note(D.scenarios,'Save integrated assumptions to compare strategy changes on a consistent per-evaluation basis.');
+ table(D.ranking,['Strategy','Net / evaluation','ROI','Both payouts'],all.slice().sort((a,b)=>b.net-a.net).map(x=>[x.name,money(x.net),x.roi==null?'—':fmt(x.roi)+'%',pct(x.q)]));note(D.ranking,'Only integrated snapshots for the current person and firm are compared; other firm models are not mixed.');
+}
+function custom(root,items){const unique=[...new Map(items.map(x=>[x[0],x])).values()];let selected=read(pk('custom'),unique.slice(0,6).map(x=>x[0]));if(!Array.isArray(selected))selected=[];const details=element('details'),summary=element('summary','Choose metrics · '+selected.length+' selected');details.append(summary);const options=element('div',undefined,'r7-custom'),out=element('div');details.append(options);const cols=element('select');cols.setAttribute('aria-label','Metrics per row');for(const n of ['Auto','2','3','4','5','6']){const o=element('option',n);o.value=n;cols.append(o)}cols.value=read(pk('columns'),'Auto');if(!cols.value)cols.value='Auto';const bar=element('div',undefined,'r7-trade-controls');bar.append(element('span','Metrics per row'),cols);root.append(bar,details,out);cols.onchange=()=>{write(pk('columns'),cols.value);draw()};
+ const draw=()=>{out.replaceChildren();const grid=cards(out,unique.filter(x=>selected.includes(x[0])));grid.classList.add('r7-custom-grid');if(cols.value!=='Auto')grid.style.setProperty('--r7-cols',cols.value);summary.textContent='Choose metrics · '+selected.length+' selected'};
+ for(const x of unique){const label=element('label'),check=element('input');check.type='checkbox';check.checked=selected.includes(x[0]);check.onchange=()=>{selected=check.checked?[...new Set([...selected,x[0]])]:selected.filter(k=>k!==x[0]);write(pk('custom'),selected);draw()};label.append(check,document.createTextNode(x[0]));options.append(label)}draw();
+}
+window.P4R7={active,evaluate,publish};
+modeChange();
+})();

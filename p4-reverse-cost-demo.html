@@ -482,7 +482,7 @@ const get=k=>el('mp-'+k), keys=Object.keys(defaults), storage=()=>key()+':topste
 const link=document.createElement('label');link.className='muted';link.innerHTML='<input type="checkbox" id="mp-linked" style="width:auto;vertical-align:middle"> Separate P4 / P5 WD';
 get('run').parentElement.before(link);
 const linkKey=()=>key()+':linked-payouts:v1';
-function toggleLinked(){for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])get(k).disabled=get('linked').checked;}
+function toggleLinked(){for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])get(k).disabled=get('linked').checked||!!window.P4R7?.active();}
 get('linked').addEventListener('change',()=>{try{localStorage.setItem(linkKey(),String(get('linked').checked));}catch(e){}toggleLinked();clear('Payout mode changed. Calculate again.');});
 const nf=n=>n===null||n===undefined||!Number.isFinite(n)?'—':n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
 const moneyFmt=n=>n===null||n===undefined||!Number.isFinite(n)?'—':usd(n);
@@ -503,6 +503,7 @@ function evalModel(){
 }
 function render(){
  if(!result)return;
+ if(window.P4R7?.active()){window.P4R7.publish(result,evaluation,get('batch').value);return;}
  const r=result, p=P4TopstepMultiPayout.portfolio(r,{p1:phaseValue('r1'),p2:phaseValue('r2'),tr1:phaseValue('tr1'),tr2:phaseValue('tr2'),fee1:phaseValue('c1'),fee3:phaseValue('c3'),batch:get('batch').value,goal:phaseValue('target'),evaluationDays:evaluation?evaluation.totalDays:null});
  let html=group('Payout overview',[['Payout 1 / funded',pct(r.cycles[0].probability)],['All cycles / funded',pct(r.complete)],['Expected cash / funded',moneyFmt(r.mean.net)],['Goal total cash',moneyFmt(p.goal?.income)],['Goal net profit',moneyFmt(p.goal?.net)],['Goal net ROI',p.goal?.roi==null?'—':nf(p.goal.roi)+'%']]);
  html+=group('P1 + P2 · evaluation (existing inputs)',[['P1 pass',nf(Number(phaseValue('r1')))+'%'],['P2 conditional pass',nf(Number(phaseValue('r2')))+'%'],['Funded probability',pct(p.fund)],['Avg P1 trades / start',nf(Number(phaseValue('tr1')))],['Avg P2 trades / entry',nf(Number(phaseValue('tr2')))],['Avg eval. days / start',evaluation?nf(evaluation.totalDays):'—']]);
@@ -519,8 +520,8 @@ function render(){
  html+='<p class="muted">ROI uses existing target P4 account count as the number to finish all selected payout cycles. Partial payouts from unsuccessful retries are included; evaluation and activation fees counted once per entry. '+(p.goal?'Sample ranges are not guaranteed extrema. No finite guaranteed maximum when retries can fail.':'No completed sampled route; reverse goal not estimable.')+'</p>';
  get('results').innerHTML=html;if(get('linked').checked)document.dispatchEvent(new CustomEvent('p4-linked-result',{detail:{r,p}}));
 }
-get('run').addEventListener('click',()=>{clear('Calculating…');try{const inputs=Object.fromEntries(keys.map(k=>[k,get(k).value]));result=P4TopstepMultiPayout.calculate(inputs,get('linked').checked?{phases:window.P4PayoutPhases.read()}:{});evaluation=evalModel();render();get('status').textContent='20,000 seeded sample paths · '+(persist()?'Saved locally.':'Browser storage unavailable.');}catch(e){clear(e.message);}});
-document.addEventListener('p4-phase-edited',()=>{if(get('linked').checked)clear('P4/P5 settings changed. Calculate again.');});
+get('run').addEventListener('click',()=>{clear('Calculating…');try{const inputs=Object.fromEntries(keys.map(k=>[k,get(k).value]));evaluation=window.P4R7?.active()?window.P4R7.evaluate():evalModel();result=P4TopstepMultiPayout.calculate(inputs,(get('linked').checked||window.P4R7?.active())?{phases:window.P4PayoutPhases.read()}:{});render();get('status').textContent='20,000 seeded sample paths · '+(persist()?'Saved locally.':'Browser storage unavailable.');}catch(e){clear(e.message);}});
+document.addEventListener('p4-phase-edited',()=>{if(get('linked').checked||window.P4R7?.active())clear('P4/P5 settings changed. Calculate again.');});
 keys.forEach(k=>get(k).addEventListener('input',()=>{const ok=persist();clear('Inputs changed. Calculate again.'+(ok?'':' Browser storage unavailable.'));}));
 ['r1','r2','tr1','tr2','c1','c3','target','prob-apply'].forEach(id=>el(id).addEventListener(id==='prob-apply'?'click':'input',()=>{if(result)clear('Existing evaluation or goal inputs changed. Calculate again.');}));
 ['person','firm'].forEach(id=>el(id).addEventListener('change',restore));restore();
@@ -552,7 +553,7 @@ const keys=Object.keys(defs),get=k=>el('pp-'+k), modes=['payout1','payout2'],isP
 const store=m=>key()+':payout-phase:v1:'+m;
 const load=m=>{let d={};try{d=JSON.parse(localStorage.getItem(store(m))||'{}')||{};}catch(e){}return Object.fromEntries(keys.map(k=>[k,typeof d[k]==='string'?d[k]:defs[k]]));};
 function read(){return modes.map(m=>{const d=load(m);return {...d,shared:m==='payout2'&&d.shared==='yes'};});}
-window.P4PayoutPhases={read};
+window.P4PayoutPhases={read,valid:()=>savedOk};
 const field=(k,l,min,max,step=1)=>'<div><label for="pp-'+k+'">'+l+'</label><input type="number" id="pp-'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"></div>';
 const cash=(k,l,min=.01)=>field(k,l,min,1000000,.01);
 const select=(k,l,opts)=>'<div><label for="pp-'+k+'">'+l+'</label><select id="pp-'+k+'">'+opts.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></div>';
@@ -561,10 +562,10 @@ const strategyKeys=['wr','loss','win','daily','dailyMode','trades'];
 let savedOk=true;
 function clear(msg){get('results').replaceChildren();get('status').textContent=msg;}
 function toggle(){const shared=stage.value==='payout2'&&get('shared').value==='yes';get('strategy').hidden=shared;strategyKeys.forEach(k=>get(k).disabled=shared);}
-function restore(){const topstep=el('firm').value==='Topstep';modes.forEach(m=>{const opt=stage.querySelector('option[value="'+m+'"]');opt.hidden=!topstep;opt.disabled=!topstep;});panel.hidden=!isPhase()||!topstep;if(panel.hidden)return;const first=stage.value==='payout1',d=load(stage.value);keys.forEach(k=>get(k).value=d[k]);get('title').textContent=first?'P4 · WD / Payout 1':'P5 · WD / Payout 2';get('progress').textContent=first?'P3 WD counts: 1 + 4 WD = 5 WD.':'After Payout 1: 0 WD; remaining balance carries forward.';get('share-wrap').hidden=first;toggle();savedOk=true;clear('Calculate Payout 1 + 2.');}
+function restore(){const topstep=el('firm').value==='Topstep';modes.forEach(m=>{const opt=stage.querySelector('option[value="'+m+'"]');opt.hidden=!topstep;opt.disabled=!topstep;});panel.hidden=!isPhase()||!topstep;if(panel.hidden)return;const first=stage.value==='payout1',d=load(stage.value);keys.forEach(k=>get(k).value=d[k]);get('title').textContent=first?'P4 · WD / Payout 1':'P5 · WD / Payout 2';get('progress').textContent=first?'Qualifying P3 days count toward the total WD requirement.':'After Payout 1: 0 WD; remaining balance carries forward.';get('share-wrap').hidden=first;toggle();savedOk=true;clear('Calculate Payout 1 + 2.');}
 function save(){try{localStorage.setItem(store(stage.value),JSON.stringify(Object.fromEntries(keys.map(k=>[k,get(k).value]))));return true;}catch(e){return false;}}
 keys.forEach(k=>get(k).addEventListener('input',()=>{if(panel.hidden)return;savedOk=save();toggle();document.dispatchEvent(new Event('p4-phase-edited'));clear(savedOk?'Saved locally. Recalculate payouts.':'Browser storage unavailable; linked calculation stopped to avoid stale settings.');}));
-get('calculate').addEventListener('click',()=>{if(panel.hidden||!savedOk)return;const linked=el('mp-linked');linked.checked=true;linked.dispatchEvent(new Event('change'));el('mp-run').click();});
+get('calculate').addEventListener('click',()=>{if(panel.hidden||!savedOk)return;const linked=el('mp-linked');if(!window.P4R7?.active()){linked.checked=true;linked.dispatchEvent(new Event('change'));}el('mp-run').click();});
 document.addEventListener('p4-linked-clear',e=>{if(!panel.hidden)clear(e.detail);});
 document.addEventListener('p4-linked-result',e=>{if(panel.hidden)return;const {r,p}=e.detail,i=stage.value==='payout1'?0:1,st=r.stages[i+1],c=r.cycles[i];const fmt2=n=>n==null?'—':Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pct=n=>n==null?'—':fmt2(n*100)+'%',cash=n=>n==null?'—':usd(n),range=n=>n?[n.min,n.average,n.max].map(fmt2).join(' / '):'—';
  const metrics=[['Payout / phase entry',pct(st.conditional)],['Payout / funded start',pct(c.probability)],['Avg. inherited WD',fmt2(st.averageEntryQualifying)],['Avg. balance at entry',cash(st.averageEntryBalance)],['Successful trades · min / avg / max',range(st.successTrades)],['Successful days · min / avg / max',range(st.successDays)],['Avg. gross withdrawal',cash(c.averageGross)],['Avg. cash received',cash(c.averageNet)],['Avg. balance carried forward',cash(c.averageAfter)],['Both payouts / funded start',pct(r.complete)],['Full goal net profit',cash(p.goal?.net)],['Full goal ROI',p.goal?.roi==null?'—':fmt2(p.goal.roi)+'%']];const grid=document.createElement('div');grid.className='p4-prob-results';for(const [l,v] of metrics){const card=document.createElement('div'),label=document.createElement('label'),val=document.createElement('strong');label.textContent=l;val.textContent=v;card.append(label,val);grid.append(card);}get('results').replaceChildren(grid);get('status').textContent='20,000 sampled paths · full ROI in Payout planner.';});
@@ -684,7 +685,7 @@ if(active&&!active.isConnected)hide();
 }
 refresh();
 const observer=new MutationObserver(refresh);
-for(const root of document.querySelectorAll('details[data-panel=challenge],#dashboard,#trade-breakdown'))observer.observe(root,{childList:true,subtree:true});
+for(const root of document.querySelectorAll('#workspace'))observer.observe(root,{childList:true,subtree:true});
 document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')show(found(e.target));});
 document.addEventListener('pointerout',e=>{const a=found(e.target),b=found(e.relatedTarget);if(a&&a===active&&a!==b&&!a.contains(document.activeElement))hide();});
 document.addEventListener('focusin',e=>{const n=found(e.target);if(n)show(n);else hide();});
@@ -694,4 +695,25 @@ document.addEventListener('input',hide);document.addEventListener('keydown',e=>{
 window.addEventListener('scroll',hide,true);window.addEventListener('resize',hide);
 })();
 </script>
+<style id="p4-r7-mode-style">
+[data-r7-only]{display:none!important}
+body[data-r7-active] [data-r7-only]{display:block!important}
+body[data-r7-active] [data-r7-legacy]{display:none!important}
+body[data-r7-active] .r7-inline[data-r7-only]{display:inline-block!important}
+body[data-r7-active] .goal-range,body[data-r7-active] #prob-apply,body[data-r7-active] #mp-linked,body[data-r7-active] label:has(> #mp-linked){display:none!important}
+body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-grid > div:not(:first-child),body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-results,body[data-r7-active] #extra-challenge[data-r7-bigwin] > #prob-range,body[data-r7-active] #extra-challenge[data-r7-bigwin] #prob-calculate,body[data-r7-active] #extra-challenge[data-r7-bigwin] #prob-status{display:none!important}
+.r7-mode-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.r7-mode-row select{max-width:260px}.r7-mode-row span{font-size:11px;color:var(--label)}
+.r7-trade-controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0}
+.r7-trade-controls select{max-width:190px}
+.r7-table{width:100%;overflow-x:auto}.r7-table table{width:100%;border-collapse:collapse;white-space:nowrap}
+.r7-table th,.r7-table td{padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--border)}
+.r7-table th:first-child,.r7-table td:first-child{text-align:left}
+.r7-table th{color:var(--label)}.r7-table tr:last-child{font-weight:600}
+.r7-group{margin-top:7px}.r7-group h4{margin:4px 0;font-size:12px}
+.r7-custom{display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.r7-custom label{display:flex;gap:4px;align-items:center;font-size:11px}.r7-custom input{width:auto}
+.r7-custom-grid{grid-template-columns:repeat(var(--r7-cols,6),minmax(0,1fr))!important}@media(max-width:700px){.r7-custom-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.r7-mode-status{font-size:11px;color:var(--label)}
+</style><script src="/p4-integrated.js"></script><script src="/p4-integrated-ui.js"></script>
 </body></html>
