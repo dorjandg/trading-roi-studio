@@ -62,3 +62,8 @@ For every newly approved model add: `MODEL-NNN`, user-approved name, canonical p
 ### Simulation history save-state visibility (2026-11-08)
 - `portfolio-history.js` `create({onStatus})` reports local write, cloud sync, and failure states. Cloud success now verifies that all proposed run IDs appear in the readback snapshot, not just a matching nonce. `save` returns null on local storage failure.
 - `portfolio-simulator.html` renders `#runSaveStatus` next to Run Simulation and displays Calculating, Saved locally, Synced to cloud or explicit failure. Calculation and persistence are independent; never call a completed calculation a cloud-saved run without readback verification.
+
+
+## MODEL-001 narrow fixed-summary exception — Calculator Trades & Days R1 (2026-12-31)
+- Owner-approved DG Central Registry Policy row 214, exact frozen R1 SHA-256 `ad2c96b7aab147e94f852721daf07d5d31216396a946f0fc0147970850f729bc`; independently accepted preview `4d1f71e0-7544-47c3-8997-11d6b67275ef`.
+- Only the new `#extra-challenge .goal-range` Trades & days to achieve goal table in `p4-reverse-cost-demo.html`: fixed grouped Min / Avg / Max trade and trading-day columns without column reordering or interactive header help. Maintain group meaning and responsive horizontal scroll. Static milestone order; no sortable dataset or selection. All other existing table standards and preferences remain binding. No general exception or authority for successor candidates.
