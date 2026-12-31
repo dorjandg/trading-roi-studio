@@ -481,6 +481,20 @@ body.innerHTML='<p class="muted">P3 Big Win → P4 WD → Payout 1 → P5 WD →
 const get=k=>el('mp-'+k), keys=Object.keys(defaults), storage=()=>key()+':topstep-multi:v1';
 const link=document.createElement('label');link.className='muted';link.innerHTML='<input type="checkbox" id="mp-linked" style="width:auto;vertical-align:middle"> Separate P4 / P5 WD';
 get('run').parentElement.before(link);
+// R11: reuse the existing controls and handlers; group only their presentation.
+const [intro,rulesTitle,rulesGrid,bigTitle,bigGrid,wdTitle,wdGrid,legacyNote]=Array.from(body.children).slice(0,8);
+const fold=(id,title,node)=>{const detail=document.createElement('details');detail.id=id;detail.className='mp-fold';const summary=document.createElement('summary');summary.textContent=title;detail.append(summary,node);return detail;};
+const big=document.createElement('div');big.className='mp-big';big.append(bigTitle,bigGrid);
+bigGrid.prepend(get('target').parentElement);
+const rules=fold('mp-account-rules','Account & payout rules',rulesGrid);
+const wd=fold('mp-shared-rules','P4 / P5 · Shared WD strategy',wdGrid);
+const assumptions=body.querySelector(':scope > details');
+assumptions.insertBefore(legacyNote,assumptions.querySelector('p'));
+assumptions.insertBefore(intro,legacyNote);rulesTitle.remove();wdTitle.remove();
+body.prepend(big,rules,link,wd);
+const separateNote=document.createElement('p');separateNote.className='muted mp-separate-note';separateNote.textContent='Separate WD settings: select P4 or P5 in Challenge mode.';
+wd.before(separateNote);
+
 const linkKey=()=>key()+':linked-payouts:v1';
 function toggleLinked(){for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])get(k).disabled=get('linked').checked||!!window.P4R7?.active();}
 get('linked').addEventListener('change',()=>{try{localStorage.setItem(linkKey(),String(get('linked').checked));}catch(e){}toggleLinked();clear('Payout mode changed. Calculate again.');});
@@ -740,4 +754,27 @@ body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-grid > div:not(
 .r7-custom-grid{grid-template-columns:repeat(var(--r7-cols,6),minmax(0,1fr))!important}@media(max-width:700px){.r7-custom-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 .r7-mode-status{font-size:11px;color:var(--label)}
 </style><script src="/p4-integrated.js"></script><script src="/p4-integrated-ui.js"></script>
+
+<style id="p4-r11-planner-style">
+#mp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}#mp-body>*{min-width:0}
+#mp-body>.mp-big{padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
+#mp-body>.mp-big h4{margin:0 0 5px;color:var(--text);font-size:13px}
+#mp-body .p4-prob-grid{margin:0;gap:6px}
+#mp-body .p4-prob-grid label{font-size:11px}
+#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#mp-body>.mp-fold,#mp-body>details:not(.mp-fold){border:1px solid var(--border);border-radius:6px;padding:5px 8px;margin:0}
+#mp-body>details>summary{cursor:pointer;font-size:12px;font-weight:650;color:var(--text);padding:3px 0}
+#mp-body>.mp-fold[open]>.p4-prob-grid{margin-top:7px}
+#mp-body>label:has(> #mp-linked){display:flex;align-items:center;gap:6px;margin:0;padding:2px 0;font-size:12px}
+#mp-body #mp-linked{margin:0;flex:none;accent-color:#247a61}
+#mp-body>.mp-separate-note{display:none;margin:0}
+#mp-body:has(#mp-linked:checked)>.mp-separate-note,body[data-r7-active] #mp-body>.mp-separate-note{display:block}
+#mp-body:has(#mp-linked:checked)>#mp-shared-rules,body[data-r7-active] #mp-body>#mp-shared-rules{display:none}
+#mp-body>.mini-actions{margin:0}
+#mp-body>#mp-status{margin:0}
+#mp-body>#mp-results:empty{display:none}
+#mp-body>#mp-results{border-top:1px solid var(--border);padding-top:4px}
+@media(max-width:800px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){#mp-body #mp-account-rules .p4-prob-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#mp-body>.mp-big{padding:6px}}
+</style>
 </body></html>
