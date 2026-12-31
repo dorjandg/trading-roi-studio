@@ -67,3 +67,9 @@ For every newly approved model add: `MODEL-NNN`, user-approved name, canonical p
 ## MODEL-001 narrow fixed-summary exception — Calculator Trades & Days R1 (2026-12-31)
 - Owner-approved DG Central Registry Policy row 214, exact frozen R1 SHA-256 `ad2c96b7aab147e94f852721daf07d5d31216396a946f0fc0147970850f729bc`; independently accepted preview `4d1f71e0-7544-47c3-8997-11d6b67275ef`.
 - Only the new `#extra-challenge .goal-range` Trades & days to achieve goal table in `p4-reverse-cost-demo.html`: fixed grouped Min / Avg / Max trade and trading-day columns without column reordering or interactive header help. Maintain group meaning and responsive horizontal scroll. Static milestone order; no sortable dataset or selection. All other existing table standards and preferences remain binding. No general exception or authority for successor candidates.
+
+
+## MODEL-001 narrow fixed-summary successor exception — Calculator Trades & Days R2 (2026-12-31)
+- Owner-approved DG Central Registry Policy row 217, exact frozen R2 SHA-256 `3a8ef592e36d30c07d96a2bd695e6827c3183a68472ba4ab896d5c6a57999390`; independently accepted preview `cbd4ecd6-a336-4af8-89cf-35589e3a2b77`. HTML SHA-256 `3d026eec1bd7023e4ea31961d320b4177a7b9d81065dda081df02fc710a2b7b5`.
+- Only `#extra-challenge .goal-range` in `p4-reverse-cost-demo.html`: fixed grouped Min / Avg / Max trade and trading-day columns, equal numeric widths, compact integer/two-decimal formatting, accessible infinity, collapsible methodology, keyboard-accessible horizontal scroll. Static milestone order; no column reorder or interactive header help for this exact summary. All calculations, other table rules and preferences remain binding; no general or future-successor exception.
+- One targeted production release conditional on all mandatory safeguards including $0, existing Functions/configuration and rollback preservation. Policy217 records the release admission; no unrelated deployment or change is authorized.
