@@ -570,4 +570,128 @@ document.addEventListener('p4-linked-result',e=>{if(panel.hidden)return;const {r
  const metrics=[['Payout / phase entry',pct(st.conditional)],['Payout / funded start',pct(c.probability)],['Avg. inherited WD',fmt2(st.averageEntryQualifying)],['Avg. balance at entry',cash(st.averageEntryBalance)],['Successful trades · min / avg / max',range(st.successTrades)],['Successful days · min / avg / max',range(st.successDays)],['Avg. gross withdrawal',cash(c.averageGross)],['Avg. cash received',cash(c.averageNet)],['Avg. balance carried forward',cash(c.averageAfter)],['Both payouts / funded start',pct(r.complete)],['Full goal net profit',cash(p.goal?.net)],['Full goal ROI',p.goal?.roi==null?'—':fmt2(p.goal.roi)+'%']];const grid=document.createElement('div');grid.className='p4-prob-results';for(const [l,v] of metrics){const card=document.createElement('div'),label=document.createElement('label'),val=document.createElement('strong');label.textContent=l;val.textContent=v;card.append(label,val);grid.append(card);}get('results').replaceChildren(grid);get('status').textContent='20,000 sampled paths · full ROI in Payout planner.';});
 stage.addEventListener('change',restore);['person','firm'].forEach(k=>el(k).addEventListener('change',restore));restore();
 })();</script>
+<style id="p4-context-help-style">
+#p4-context-help{position:fixed;z-index:10000;max-width:min(310px,calc(100vw - 24px));box-sizing:border-box;padding:8px 10px;border:1px solid var(--border,#465a73);border-radius:7px;background:var(--field,#172338);color:var(--text,#e8eef8);box-shadow:0 4px 16px #0003;font-size:12px;line-height:1.45;pointer-events:none;overflow-wrap:anywhere}
+#p4-context-help[hidden]{display:none!important}
+[data-p4-help-card]{cursor:help}
+[data-p4-help-label]{cursor:help}
+[data-p4-help-card]:focus-visible{outline:2px solid var(--positive,#369c85);outline-offset:2px}
+</style>
+<script id="p4-context-help-script">
+(()=>{'use strict';
+const hints={
+person:'Choose the person whose calculator settings are saved in this browser.',firm:'Choose the prop firm and its saved settings. Payout rules depend on the selected account.',
+r1:'Probability of passing P1 per evaluation started.',r2:'Probability of passing P2 conditional on reaching P2.',r3:'Probability of reaching the legacy payout target conditional on entering P3.',
+tr1:'Expected trades per P1 entry, including unsuccessful attempts.',tr2:'Expected trades per P2 entry, including unsuccessful attempts.',tr3:'Expected trades per P3 entry in the legacy model.',c1:'Evaluation fee charged per P1 entry.',c3:'Activation fee charged per P3 entry.',target:'Number of successful payout accounts you want to reach in the legacy ROI calculation.',withdrawal:'Gross withdrawal per successful legacy payout, before the firm share.',split:'Percentage of gross withdrawal you receive after the prop firm share.',
+'prob-stage':'Choose combined P1 + P2, standalone phases, P3 Big Win, WD standalone, or P4/P5 payout-cycle calculation.',
+'prob-wr':'Assumed chance that each trade wins. This is an input, not a measured or guaranteed win rate.',
+'prob-loss':'Amount lost on one losing trade, in dollars.','prob-win':'Amount earned on one winning trade, in dollars.',
+'prob-target':'Cumulative net profit required to complete the selected challenge.','prob-drawdown':'Maximum permitted drawdown under the selected drawdown model.',
+'prob-dailyLoss':'Daily net loss threshold. The selected daily-loss action determines what happens when reached.',
+'prob-mode':'Choose how the drawdown floor is updated: fixed, end-of-day trailing, or intraday trailing as supported by the model.',
+'prob-dailyMode':'Stop trading for the rest of the day or fail the account when the daily loss limit is reached.',
+'prob-trades':'Maximum trades on one account per trading day. The model can stop sooner.',
+'prob-profitCap':'Daily profit threshold at which the model stops trading for the day.',
+'prob-fundedAccounts':'Number of funded accounts in the P3 batch probability estimate.',
+'prob-days':'Maximum trading days allowed in this calculation, not a guaranteed completion time.',
+'mp-target':'Net funded-account profit target for the P3 Big Win strategy.','mp-drawdown':'Funded-account maximum drawdown.',
+'mp-drawdownMode':'Choose how the funded drawdown floor is determined.','mp-dailyMode':'Choose the action when the daily loss limit is reached.',
+'mp-cap':'Maximum gross withdrawal per payout in the shared planner.','mp-split':'Percentage of the gross withdrawal paid to you. The remaining percentage is the firm share.',
+'mp-cycles':'Number of payout cycles in the shared planner. Separate P4/P5 mode uses its own two cycles.',
+'mp-days':'Trading-day horizon for the funded target and subsequent payout cycles.',
+'mp-batch':'Number of funded accounts used for batch probability estimates.',
+'mp-linked':'Use separate P4 and P5 winning-day and payout settings instead of the shared payout planner settings.',
+'wd-target':'Total qualifying winning days required for this standalone WD calculation.',
+'wd-done':'Qualifying winning days already credited. Only the remaining days need to be earned.',
+'wd-qual':'Minimum net daily profit required for one qualifying winning day.',
+'wd-balance':'Current modeled account profit balance at the start of the standalone WD calculation.',
+'wd-floor':'Fixed minimum balance. Reaching or falling below this level fails the account.',
+'wd-days':'Maximum remaining trading days available to complete the WD target.',
+'wd-wr':'Assumed probability that each individual WD trade wins.','wd-loss':'Loss on a losing WD trade, in dollars.','wd-win':'Profit on a winning WD trade, in dollars.',
+'wd-daily':'Daily loss threshold; zero disables this limit in the standalone WD model.','wd-dailyMode':'Stop for the day or fail the account when the daily loss limit is reached.',
+'wd-trades':'Maximum trades on one account per trading day; trading can stop sooner.',
+'pp-required':'Total qualifying winning days for this payout cycle, NOT additional days. P4 includes qualifying P3 days: enter 5 for 1 credited P3 day + 4 more. P5 begins at zero after withdrawal.',
+'pp-threshold':'Minimum net profit for a trading day to count as one WD (winning day). Losses on that day reduce the net profit.',
+'pp-percent':'Percentage of eligible account balance requested as a gross withdrawal, subject to the withdrawal cap. The firm split is applied afterward.',
+'pp-cap':'Maximum gross withdrawal allowed for this payout cycle, not the profit target.',
+'pp-shared':'Use the P4 WD trading strategy for P5, or choose a separate custom strategy for P5.',
+'pp-wr':'Assumed percentage of individual WD trades that win. Not the chance of completing a payout.',
+'pp-loss':'Dollar loss on each losing WD trade. Separate from the P3 Big Win strategy.',
+'pp-win':'Dollar profit on each winning WD trade. A day counts only if its net profit reaches the WD threshold.',
+'pp-daily':'Daily net loss threshold for this WD strategy; zero disables the limit in this model.',
+'pp-dailyMode':'Stop trading for the rest of the day or fail the account when the daily loss threshold is reached.',
+'pp-trades':'Maximum trades per account per day during the WD strategy. This is not the number of required winning days.',
+'trade-view':'Select which trading phases are included in the expected trade outcome summary.',
+'trade-mode':'Use saved challenge win-rate assumptions or enter custom win rates for the trade outcome summary.'
+};
+for(const [prefix,phase] of [['large','P3 Big Win'],['qual','winning-day']])for(const [suffix,desc] of Object.entries({Wr:'assumed individual trade win rate (%)',Loss:'loss per losing trade ($)',Win:'profit per winning trade ($)',Daily:'daily net loss threshold ($); zero disables the limit',Trades:'maximum trades per account per day'}))hints['mp-'+prefix+suffix]=phase+' strategy: '+desc+'.';
+const cardHints={
+'Gross withdrawal':'Total gross withdrawal before the prop firm share in the legacy ROI model.',
+'Your income (after split)':'Gross withdrawal multiplied by your payout split.',
+'Total costs':'Expected evaluation and activation fees required for the selected account goal.',
+'Net profit':'Expected cash received minus evaluation and activation costs. Not guaranteed earnings.',
+'Net ROI':'Expected net profit divided by costs, expressed as a percentage.',
+'Total expected trades':'Expected trades across all modeled stages, including unsuccessful account attempts.',
+'Payout / phase entry':'Chance of achieving this payout conditional on entering its phase.',
+'Payout / funded start':'Chance of achieving this payout from the start of a funded account.',
+'Avg. inherited WD':'Average qualifying winning days already credited at phase entry.',
+'Avg. balance at entry':'Average account balance at the start of this phase.',
+'Successful trades · min / avg / max':'Observed minimum, average and maximum trades on successful paths within the modeled horizon.',
+'Successful days · min / avg / max':'Observed minimum, average and maximum trading days on successful paths within the modeled horizon.',
+'Avg. gross withdrawal':'Average gross withdrawal among qualifying payouts, before the firm split.',
+'Avg. cash received':'Average cash received from qualifying payouts after the firm split.',
+'Avg. balance carried forward':'Average account balance remaining after the gross withdrawal; used for the next payout.',
+'Both payouts / funded start':'Estimated chance of achieving both payout cycles from one funded-account start.',
+'Full goal net profit':'Expected cash after the firm split minus modeled fees for the full goal.',
+'Full goal ROI':'Expected full-goal net profit divided by modeled fees.',
+'WD remaining':'Required qualifying winning days minus days already credited.',
+'Goal reached':'Estimated chance of completing the selected goal within the entered trading horizon.',
+'Failed':'Probability of failing under the modeled drawdown or daily loss rules.',
+'Unfinished':'Probability that the account remains active but has not completed the goal by the end of the horizon.',
+'Avg winning days added':'Mean qualifying winning days added across simulated paths.',
+'Expected net P/L':'Expected net trading profit or loss (not the payout amount).',
+'Avg trades / start':'Average trades per starting account, including unsuccessful paths.',
+'Avg days / start':'Average trading days per starting account, including unsuccessful paths.',
+'Avg winning trades':'Expected winning trades per starting account.',
+'Avg losing trades':'Expected losing trades per starting account.',
+'Reward / risk':'Take profit per trade relative to stop loss per trade.',
+'Break-even win rate':'Win rate needed for zero expected trading P/L with the entered stop loss and take profit, excluding other costs.',
+'Break-even WR':'Win rate needed for zero expected trading P/L with the entered stop loss and take profit, excluding other costs.',
+'Expected P/L / trade':'Assumed win rate × take profit minus loss probability × stop loss, before other costs.',
+'Combined pass':'Probability of completing both P1 and P2 within the configured horizon.',
+'Pass':'Probability of reaching the selected phase target within the configured horizon.',
+'Fail':'Probability of breaching a modeled failure condition.',
+'P1 · first winning day':'Probability of achieving the first qualifying winning day from a new evaluation.',
+'P2 · after P1':'Conditional probability of achieving the cumulative challenge target after P1.',
+'Pass exactly day 2':'Probability of completing the combined challenge on trading day two.',
+'P1 avg trades / start':'Average P1 trades per evaluation started, including unsuccessful paths.',
+'P2 avg trades / P1':'Average P2 trades conditional on reaching P1.',
+'Avg trades / account':'Average trades per starting account, including failed and unfinished paths.',
+'Total trades':'Expected total trades across selected phases.',
+'Winning trades':'Expected winning trades based on selected win-rate assumptions.',
+'Losing trades':'Expected losing trades based on selected win-rate assumptions.'
+};
+const pop=document.createElement('div');pop.id='p4-context-help';pop.setAttribute('role','tooltip');pop.hidden=true;document.body.append(pop);
+let active=null;
+function hide(){pop.hidden=true;active=null;}
+function show(node){if(!node||node===active)return;active=node;pop.textContent=node.dataset.p4Help;pop.hidden=false;const r=node.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;pop.style.left=Math.max(12,Math.min(r.left,innerWidth-w-12))+'px';pop.style.top=Math.max(8,Math.min(r.bottom+7+h<=innerHeight?r.bottom+7:r.top-h-7,innerHeight-h-8))+'px';}
+function found(e){return e instanceof Element?e.closest('[data-p4-help]'):null;}
+function annotate(node,desc){if(node.dataset.p4Help===desc)return;node.dataset.p4Help=desc;node.setAttribute('aria-description',desc);}
+function refresh(){
+for(const [id,desc] of Object.entries(hints)){const node=document.getElementById(id);if(!node)continue;annotate(node,desc);for(const label of node.labels||[]){annotate(label,desc);label.dataset.p4HelpLabel='';}}
+for(const node of document.querySelectorAll('.p4-prob-results>div,#dashboard>div,#trade-breakdown .trade-stat')){const label=node.querySelector('label,span');const desc=label&&cardHints[label.textContent.trim()];if(!desc)continue;annotate(node,desc);node.dataset.p4HelpCard='';if(!node.matches('[tabindex]')&&!node.querySelector('button,input,select,a'))node.tabIndex=0;}
+if(active&&!active.isConnected)hide();
+}
+refresh();
+const observer=new MutationObserver(refresh);
+for(const root of document.querySelectorAll('details[data-panel=challenge],#dashboard,#trade-breakdown'))observer.observe(root,{childList:true,subtree:true});
+document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')show(found(e.target));});
+document.addEventListener('pointerout',e=>{const a=found(e.target),b=found(e.relatedTarget);if(a&&a===active&&a!==b&&!a.contains(document.activeElement))hide();});
+document.addEventListener('focusin',e=>{const n=found(e.target);if(n)show(n);else hide();});
+document.addEventListener('focusout',e=>{if(active===found(e.target)&&found(e.relatedTarget)!==active)hide();});
+document.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){const n=found(e.target);if(n)show(n);else hide();}});
+document.addEventListener('input',hide);document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+window.addEventListener('scroll',hide,true);window.addEventListener('resize',hide);
+})();
+</script>
 </body></html>
