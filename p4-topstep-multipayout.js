@@ -88,5 +88,31 @@ function portfolio(r,x){
  perEvaluation:{gross,cost,net,roi:cost>0?net/cost*100:null,trades:trade,days:evDays===null?null:evDays+fund*r.mean.days},
  goal:attempts===null?null:{attempts,funded:attempts*fund,gross:attempts*gross,income:attempts*fund*r.mean.net,cost:attempts*cost,net:attempts*net,roi:cost>0?net/cost*100:null,trades:attempts*trade,days:evDays===null?null:attempts*(evDays+fund*r.mean.days),max:q<1?null:goal*(r.successTrades?.max||0)}};
 }
-return {calculate,normalize,simulate,eligible,portfolio,TRIALS,SEED};
+// Standalone qualifying-day milestone, NOT a payout approval model.
+function winningDays(x,options={}){
+ const wr=number(x.wr,'Win rate',0,100)/100,loss=cents(x.loss,'Stop loss'),win=cents(x.win,'Take profit'),daily=cents(x.daily,'Daily loss limit',0),qual=cents(x.qual,'Qualifying daily net profit');
+ const target=number(x.target,'Required winning days',1,180,true),done=number(x.done,'Already qualified days',0,target,true),days=number(x.days,'Trading days',1,180,true),trades=number(x.trades,'Max trades/day',1,20,true);
+ const start=cents(x.balance,'Starting balance',-1000000),floor=cents(x.floor,'Fixed loss floor',-1000000);
+ if(start<=floor)throw Error('Starting balance must be above the loss floor');
+ if(!['stop','fail'].includes(x.dailyMode))throw Error('Invalid daily loss action');
+ const count=options.trials===undefined?TRIALS:number(options.trials,'Trial count',1,100000,true),random=rng(options.seed===undefined?SEED:options.seed);
+ let pass=0,fail=0,sumTrades=0,sumDays=0,sumWins=0,sumDaysAdded=0,sumBalance=0;const ts=stat(),ds=stat(),byDay=Array(days+1).fill(0);
+ for(let i=0;i<count;i++){
+   let balance=start,q=done,t=0,w=0,d=0,dead=false;
+   while(q<target&&d<days&&!dead){
+     d++;const open=balance;
+     for(let j=0;j<trades;j++){
+       const won=random()<wr;balance+=won?win:-loss;t++;if(won)w++;
+       if(balance<=floor){dead=true;break;}
+       if(daily&&balance-open<=-daily){if(x.dailyMode==='fail')dead=true;break;}
+       if(balance-open>=qual)break;
+     }
+     if(!dead&&balance-open>=qual)q++;
+   }
+   if(dead)fail++;else if(q>=target){pass++;add(ts,t);add(ds,d);byDay[d]++;}
+   sumTrades+=t;sumDays+=d;sumWins+=w;sumDaysAdded+=q-done;sumBalance+=balance-start;
+ }
+ return {trials:count,remaining:target-done,passed:pass/count,failed:fail/count,unfinished:(count-pass-fail)/count,meanTrades:sumTrades/count,meanDays:sumDays/count,meanWins:sumWins/count,meanLosses:(sumTrades-sumWins)/count,meanQualifying:sumDaysAdded/count,meanPnl:sumBalance/count/100,successTrades:read(ts),successDays:read(ds),byDay:byDay.map(v=>v/count),rr:win/loss,breakEven:loss/(win+loss),expectancy:(wr*win-(1-wr)*loss)/100};
+}
+return {calculate,normalize,simulate,eligible,portfolio,winningDays,TRIALS,SEED};
 });
