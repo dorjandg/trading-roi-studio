@@ -871,4 +871,29 @@ body[data-r7-active] #extra-challenge[data-r7-bigwin] > .p4-prob-grid > div:not(
 }
 @media(pointer:coarse){#extra-challenge .p4-prob-grid input,#extra-challenge .p4-prob-grid select,#extra-challenge button,#extra-challenge .mini-actions button{min-height:44px}#extra-challenge details>summary,#extra-challenge #mp-body details>summary{min-height:26px}}
 </style>
+<style id="p4-r23-compact-type">
+/* Consistent calculator typography. Existing density preference, structure,
+   control hit targets, table scrolling and all calculation/ storage logic stay intact. */
+body{--p4-type:12px;--p4-small:11px;--p4-value:14px;--p4-heading:13px;--p4-brand:16px;font-size:var(--p4-type)}
+body.ultra{--p4-type:11px;--p4-small:10px;--p4-value:13px;--p4-heading:12px;--p4-brand:15px}
+body main :is(h1,h2,h3,h4){font-size:var(--p4-heading)!important}
+body main .p4-brand-copy strong{font-size:var(--p4-brand)!important}
+body main :is(p,label,small,.muted,.input-caption,.r7-mode-status,.r7-mode-row span,.mini-row,#trade-note){font-size:var(--p4-small)!important}
+body main .p4-brand-copy small,body main .p4-section-kicker{font-size:9px!important}
+body main :is(summary,button,input:not([type=checkbox]):not([type=range]),select,textarea,output){font-size:var(--p4-type)!important}
+body main :is(td,th,.funnel-grid,.phase-grid>span,.phase-grid>div,.phase-grid>output){font-size:var(--p4-type)!important}
+body main .phase-grid output{font-variant-numeric:tabular-nums}
+body main :is(.big,.p4-prob-results strong,.trade-stat strong,.trade-phase strong,.kpi-cell strong,#r21-summary .r21-phase strong){font-size:var(--p4-value)!important}
+body main #dashboard>div>div,body.ultra main #dashboard>div>div{font-size:var(--p4-value)!important}
+body main #dashboard>div>label{font-size:var(--p4-small)!important}
+body main :is(.p4hint,.kpi-cell button,.mini-row button,.mini-actions button){font-size:var(--p4-small)!important}
+body main #p4ThemeToggle{font-size:16px!important}
+body #p4-context-help{font-size:11px;line-height:1.4}
+body #extra-challenge #prob-warning{font-size:var(--p4-type)}
+@media(max-width:600px){
+  /* Do not shrink editable text or the existing 44px touch controls. */
+  body main :is(input:not([type=checkbox]):not([type=range]),select,textarea){font-size:14px!important}
+  body main #extra-challenge :is(button,.mini-actions button){font-size:12px!important}
+}
+</style>
 </body></html>
