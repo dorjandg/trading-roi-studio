@@ -7,6 +7,111 @@ const fmt=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-US',{m
 const title=['P1 · First winning day','P2 · Challenge completion','P3 · Big Win','P4 · WD / Payout 1','P5 · WD / Payout 2'];
 const short=['P1','P2','P3','P4','P5'];
 const element=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+// R22: reuse the single accessible R5 tooltip; no second tooltip or saved keys.
+const headerHelp={
+ 'Phase':'Trading milestone: P1 first winning day, P2 challenge completion, P3 funded Big Win, P4 first payout, P5 second payout.',
+ 'Entries':'Expected number of accounts entering this phase across the full plan, including retries. This is not the number of trades.',
+ 'Expected entries':'Expected number of accounts entering this phase across the full plan, including retries.',
+ 'Pass %':'Percentage of accounts entering this phase that complete it; conditional on reaching this phase.',
+ 'Reached':'Expected accounts completing this phase across the full plan.',
+ 'Not advanced':'Expected accounts entering but not completing this phase, including failed and unfinished accounts.',
+ 'Tr./entry':'Average trades per account entering this phase, including failures and unfinished accounts.',
+ 'Trades / entry':'Average trades per account entering this phase, including failures and unfinished accounts.',
+ 'Days / entry':'Average trading days per account entering this phase, including failures and unfinished accounts.',
+ 'Completion / entry':'Chance of completing this phase for an account that has entered it.',
+ 'Advance / entry':'Chance of completing this phase for an account that has entered it.',
+ 'Reach / evaluation':'Chance that one newly started evaluation reaches this phase.',
+ 'Expected completions':'Expected number completing this phase across the full plan.',
+ 'Completions':'Expected accounts completing this phase across the full plan.',
+ 'Trades':'Expected total trades for this row, including failed and unfinished attempts.',
+ 'Expected trades':'Expected total trades for this phase across the full plan.',
+ 'Wins':'Expected winning trades across all attempts for the selected phase.',
+ 'Losses':'Expected losing trades across all attempts for the selected phase.',
+ 'Days':'Expected sequential account-days across all attempts for this phase, not calendar days.',
+ 'Account-days':'Expected trading days summed across accounts. Three accounts trading one day count as three account-days.',
+ 'Cost':'Expected fees for this phase across all attempts; not trading losses.',
+ 'Win rate':'Winning trades divided by all trades in this phase.',
+ 'Payout':'Which withdrawal milestone is being measured.',
+ 'Count':'Expected number of this payout across all attempts, including partial payout routes.',
+ 'Chance / eval.':'Probability of receiving this payout from one new evaluation.',
+ 'Avg eligible balance':'Average balance before withdrawal among accounts eligible for this payout.',
+ 'Avg withdrawal':'Average gross withdrawal among accounts receiving this payout, before the firm split.',
+ 'Avg gross':'Average gross withdrawal among accounts receiving this payout, before the firm split.',
+ 'Avg cash':'Average cash actually received after the firm split among accounts receiving this payout.',
+ 'Avg remaining':'Average balance left after the gross withdrawal among accounts receiving this payout.',
+ 'Avg balance left':'Average balance left after the gross withdrawal among accounts receiving this payout.',
+ 'Total gross':'Expected gross withdrawals for this payout across all attempts, before the firm split.',
+ 'Total cash':'Expected cash received for this payout across all attempts, after the firm split.',
+ 'Input WR':'Assumed trade win rate used by the phase model.',
+ 'Break-even WR':'Trade win rate needed for zero expected trading P/L at the entered reward and stop loss, excluding fees.',
+ 'Win profit':'Average trading gains from winning trades per account entering the phase.',
+ 'Loss amount':'Average trading losses per account entering the phase.',
+ 'Trading P/L':'Average winning-trade gains minus losing-trade losses per account entering the phase; excludes withdrawals and fees.',
+ 'Expected P/L':'Theoretical expected trading P/L per account entering the phase under the selected strategy.',
+ 'Opening balance':'Average starting balance of the accounts entering this phase.',
+ 'Gross withdrawal':'Average gross withdrawals per account entering this phase; zero for paths without a payout.',
+ 'Cash received':'Average cash after the firm split per account entering this phase; zero for paths without a payout.',
+ 'Closing balance':'Average opening balance plus trading P/L minus gross withdrawals. Failed balances are not withdrawable.',
+ 'Successful phase':'Milestone whose successful paths are used for the trades and days ranges.',
+ 'Full goal (incl. retries)':'Complete both payouts for the target number of accounts, including failed and unfinished attempts.',
+ 'Trades min':'Fewest trades observed or calculated on successful paths within the configured phase model.',
+ 'Days min':'Fewest trading days observed or calculated on successful phase paths.',
+ 'Trades low':'Lowest modeled trade count for the full target on successful paths without retries.',
+ 'Days low':'Lowest modeled account-day count for the full target on successful paths without retries.',
+ 'Eval fee / Activation':'Row evaluation fee and column activation fee; each cell estimates net profit per evaluation.',
+ 'Rank':'Order under the selected optimization objective.',
+ 'Strategy':'Risk strategy or saved comparison configuration.',
+ 'Saved strategy':'Name of a saved comparison configuration.',
+ 'Pass':'Chance of passing the selected optimizer scope under the entered win rate.',
+ 'Low WR':'Pass probability when assumed win rate is reduced by the sensitivity setting.',
+ 'High WR':'Pass probability when assumed win rate is increased by the sensitivity setting.',
+ 'Worst':'Lowest pass probability among the base, lower and higher win-rate scenarios.',
+ 'Eval fail':'Probability a new evaluation fails under this strategy.',
+ 'Eval unfinished':'Probability a new evaluation stays unfinished at the configured time limit.',
+ 'Unfinished':'Probability a new evaluation stays unfinished at the configured time limit.',
+ 'P3 pass':'Probability of passing the funded Big Win phase from a funded start.',
+ 'Both payouts':'Probability a new evaluation completes both payouts.',
+ 'Both':'Probability a new evaluation completes both payouts.',
+ 'Goal trades':'Expected total trades to achieve the target number of both-payout accounts, including retries.',
+ 'Goal days':'Expected total sequential account-days to achieve the target, including retries.',
+ 'Goal fees':'Expected evaluation and activation fees to achieve the target, including retries.',
+ 'ROI':'Expected net profit divided by expected fees, expressed as a percentage.',
+ 'Status':'Whether the comparison produced a model estimate or a calculation error.',
+ 'P1':'Chance of reaching the first winning day from a new evaluation.',
+ 'P2 / P1':'Chance of completing P2 conditional on reaching P1.',
+ 'Eval pass':'Chance of completing the evaluation (P1 and P2).',
+ 'Trades / eval':'Average trades for one new evaluation across all P1/P2 outcomes.',
+ 'Days / eval':'Average trading days for one new evaluation across all P1/P2 outcomes.',
+ 'Scenario':'Current or saved alternative trading assumptions.',
+ 'Fees / eval.':'Average evaluation and activation fees per new evaluation.',
+ 'Cash / eval.':'Average cash received after firm split per new evaluation, including unsuccessful paths.',
+ 'Net / eval.':'Average cash received minus fees per new evaluation, including unsuccessful paths.',
+ 'Net / evaluation':'Average cash received minus fees per new evaluation, including unsuccessful paths.',
+ 'Payout 1':'Chance of receiving the first payout from a new evaluation.',
+ 'Trades / eval.':'Average trades across all five phases per newly started evaluation.'
+};
+const summaryHelp={
+ 'Payout 1 · cash':'Average first payout after the firm split, only among accounts completing both payouts.',
+ 'Payout 2 · cash':'Average second payout after the firm split, only among accounts completing both payouts.',
+ 'Total cash (after split)':'Average combined cash from both payouts for the same successful account, after firm split and before evaluation fees.',
+ 'Remaining account balance':'Average balance remaining on those same successful accounts after both gross withdrawals; not cash already received.',
+ 'Target completed accounts':'Number of accounts you want to complete both payouts.',
+ 'Expected cash':'Total expected cash after the firm split across all evaluation attempts needed for the goal; includes partial payouts.',
+ 'Expected fees':'Total expected evaluation and activation fees across all attempts needed for the goal.',
+ 'Expected net profit':'Expected cash minus expected fees for the complete plan, including retries.',
+ 'Net ROI':'Expected net profit divided by expected fees, multiplied by 100.',
+ 'Expected trades':'Expected total trades across all five phases, including failed and unfinished attempts needed for your goal.',
+ 'Expected account-days':'Sum of trading days across all accounts and attempts; not elapsed calendar days.',
+ 'Both payouts / evaluation':'Chance that one newly started evaluation completes both payouts.'
+};
+function explain(node,desc){node.dataset.p4Help=desc;node.dataset.p4HelpCard='';node.setAttribute('aria-description',desc);node.tabIndex=0;return node}
+function heading(tag,label,desc){return explain(element(tag,label),desc)}
+function columnHelp(h,headers,i){
+ if(h==='Avg'||h==='Max'){const days=i>=4,what=days?'trading/account-days':'trades',goal=headers[0].startsWith('Full goal');return h==='Avg'?'Average '+what+' '+(goal?'for the full goal including retries.':'among successful phase paths.'):(goal?'Maximum '+what+' for the full goal; retries can make the maximum unbounded.':'Largest '+what+' observed or calculated on successful paths within the modeled horizon.')}
+ if(headers[0]==='Eval fee / Activation'&&i>0)return 'Activation fee assumption for this column; cell shows net per evaluation at the row evaluation fee.';
+ return headerHelp[h]||'Column for '+h+' in this model comparison.';
+}
+const headerLabels={'Entries':'Accounts entering','Expected entries':'Expected accounts entering','Tr./entry':'Trades / account','Trades / entry':'Trades / account','Days / entry':'Days / account','Completion / entry':'Completion / account','Advance / entry':'Advance / account'};
 const mode=element('select');mode.id='r7-mode';mode.setAttribute('aria-label','Calculation model');
 for(const [v,l] of [['legacy','Legacy single payout'],['integrated','P1–P5 · Two payouts']]){const o=element('option',l);o.value=v;mode.append(o)}
 const status=element('span','');status.id='r7-status';status.setAttribute('role','status');
@@ -39,15 +144,17 @@ body[data-r21-focus] #mp-results,body[data-r21-focus] #pp-results,body[data-r21-
 #r21-summary .p4-prob-results{grid-template-columns:repeat(4,minmax(0,1fr))}
 #r21-summary .r21-wd{font-size:12px;margin:5px 0 0}
 #r21-summary .r21-emphasis strong{color:var(--positive)}
+#r21-summary [data-p4-help],.r7-table thead th[data-p4-help]{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--label)}
+#r21-summary .p4-prob-results>div[data-p4-help]{text-decoration:none}#r21-summary .p4-prob-results>div[data-p4-help] label{text-decoration:underline dotted;text-underline-offset:3px}
 @media(max-width:800px){#r21-summary .r21-phases{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){#r21-summary{padding:8px}#r21-summary .p4-prob-results,#r21-summary .r21-phases{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
 document.head.append(focusCSS);
-function focusMessage(message){focusRoot.replaceChildren(element('h2','Results summary'));note(focusRoot,message)}
+function focusMessage(message){focusRoot.replaceChildren(heading('h2','Results summary','Model estimates for the same completed account, the full plan including retries, and each phase separately.'));note(focusRoot,message)}
 function renderFocus(c){
  const {m,r}=c,g=m.goal,ca=r.completedAccount;
- focusRoot.replaceChildren(element('h2','Results summary'));
- const block=(name,items,description)=>{const n=element('section',undefined,'r21-block');n.append(element('h3',name));cards(n,items);if(description)note(n,description);focusRoot.append(n);return n};
+ focusRoot.replaceChildren(heading('h2','Results summary','Model estimates for the same completed account, the full plan including retries, and each phase separately.'));
+ const block=(name,items,description)=>{const n=element('section',undefined,'r21-block');n.append(heading('h3',name,description));cards(n,items.map(([l,v])=>[l,v,summaryHelp[l]]));if(description)note(n,description);focusRoot.append(n);return n};
  block('One account completing both payouts',[
   ['Payout 1 · cash',money(ca?.payouts[0]?.net)],
   ['Payout 2 · cash',money(ca?.payouts[1]?.net)],
@@ -65,11 +172,11 @@ function renderFocus(c){
   ['Both payouts / evaluation',pct(m.q)]
  ],'Includes failed and unfinished retries, and partial payouts. Account-days are not calendar days.');
  if(!g)note(plan,'No sampled route completes both payouts; goal totals are unavailable.');
- const phase=element('section',undefined,'r21-block');phase.append(element('h3','Phase-by-phase progress'));
+ const phase=element('section',undefined,'r21-block');phase.append(heading('h3','Phase-by-phase progress','Each phase uses the accounts that enter it as its starting population; numbers are not cumulative across phases.'));
  const list=element('div',undefined,'r21-phases');
- for(const s of m.rows){const box=element('article',undefined,'r21-phase');box.append(element('h4',title[s.phase-1]),element('strong',pct(s.conditional)),element('small','Pass / phase entry'),element('small','Avg trades: '+fmt(s.tradesPerEntry)),element('small','Avg days: '+fmt(s.daysPerEntry)));list.append(box)}
- phase.append(list);const wd=(r.fundedProfit||[]).slice(1);if(wd.length)phase.append(element('p',wd.map(x=>short[x.phase-1]+' WD trading P/L / entry: '+money(x.perEntry.tradingPnl)).join('  ·  '),'r21-wd'));
- note(phase,'Phase averages include all phase entries. All amounts and probabilities are model estimates, not guaranteed outcomes.');focusRoot.append(phase);
+ for(const s of m.rows){const box=element('article',undefined,'r21-phase');box.append(heading('h4',title[s.phase-1],['First qualifying winning day in evaluation.','Complete the cumulative evaluation target after P1.','Achieve the funded Big Win milestone.','Complete qualifying winning days for the first payout.','Complete qualifying winning days for the second payout.'][s.phase-1]),explain(element('strong',pct(s.conditional)),'Pass rate among accounts entering this phase, not among trades or all original evaluations.'),element('small','Pass rate'),explain(element('small','Avg trades: '+fmt(s.tradesPerEntry)),'Average trades per account entering this phase, including failed and unfinished accounts.'),explain(element('small','Avg days: '+fmt(s.daysPerEntry)),'Average trading days per account entering this phase, including failed and unfinished accounts.'));list.append(box)}
+ phase.append(list);const wd=(r.fundedProfit||[]).slice(1);if(wd.length){const line=element('p',undefined,'r21-wd');wd.forEach((x,i)=>{if(i)line.append(document.createTextNode('  ·  '));line.append(explain(element('span',short[x.phase-1]+' WD trading P/L / account: '+money(x.perEntry.tradingPnl)),'Average winning-day trading profit minus trading losses per account entering '+short[x.phase-1]+', including failed and unfinished paths; excludes payouts and fees.'))});phase.append(line)}
+ note(phase,'Phase averages include all accounts entering that phase. All amounts and probabilities are model estimates, not guaranteed outcomes.');focusRoot.append(phase);
 }
 
 const containers={};const names=['dashboard','details','funnel','breakEven','scenarios','strategies','finance','account','efficiency','threshold','productivity','risk','budget','time','comparison','matrix','ranking','custom'];
@@ -189,8 +296,8 @@ function evaluationDraft(){
  return Object.fromEntries(evalFields.map(k=>[k,typeof stored[k]==='string'?stored[k]:defaults[k]]));
 }
 function evaluate(){if(!window.P4PayoutPhases.valid())throw Error('Winning-day settings not persisted; calculation stopped.');const d=evaluationDraft();evaluationInput=d;const x=Object.fromEntries(evalFields.map(k=>[k,['mode','dailyMode'].includes(k)?d[k]:d[k]===''?NaN:Number(d[k])]));const rules=adaptive();const e=P4ChallengeProbability.calculateCombined({...x,adaptive:rules.slice(0,2)});e.assumptionWinRate=x.wr/100;return e;}
-function cards(root,items){const grid=element('div',undefined,'p4-prob-results');for(const [l,v,help] of items){const card=element('div'),label=element('label',l),val=element('strong',v);const tip=help||'Model estimate: '+l+'. Expected values include retries where goal totals are shown; not actual results.';card.dataset.p4Help=tip;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',tip);card.append(label,val);grid.append(card)}root.append(grid);return grid}
-function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
+function cards(root,items){const grid=element('div',undefined,'p4-prob-results');for(const [l,v,help] of items){const card=element('div'),label=element('label',l),val=element('strong',v);const tip=help||summaryHelp[l]||headerHelp[l]||'Model estimate: '+l+'. Expected values include retries where goal totals are shown; not actual results.';card.dataset.p4Help=tip;card.dataset.p4HelpCard='';card.tabIndex=0;card.setAttribute('aria-description',tip);card.append(label,val);grid.append(card)}root.append(grid);return grid}
+function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach((h,i)=>{const th=explain(element('th',headerLabels[h]||h),columnHelp(h,headers,i));th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
 function note(root,s){root.append(element('p',s,'muted'))}
 function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
 function clear(message){focusMessage(message);current=null;invalidateOptimizer();compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
