@@ -9,7 +9,8 @@ function normalize(x){
  const strategy=(p)=>({wr:number(x[p+'Wr'],p+' win rate',0,100)/100,loss:cents(x[p+'Loss'],p+' stop loss'),win:cents(x[p+'Win'],p+' take profit'),daily:cents(x[p+'Daily'],p+' daily loss limit',0),trades:number(x[p+'Trades'],p+' trades/day',1,20,true)});
  const mode=x.drawdownMode;if(!['eod','static','close'].includes(mode))throw Error('Invalid drawdown mode');
  const dailyMode=x.dailyMode;if(!['stop','fail'].includes(dailyMode))throw Error('Invalid daily loss action');
- return {target:cents(x.target,'Funded profit target'),drawdown:cents(x.drawdown,'Maximum drawdown'),cap:cents(x.cap,'Payout cap',125),split:number(x.split,'Payout split',0,100)/100,cycles:number(x.cycles,'Payout cycles',1,10,true),days:number(x.days,'Funded horizon',1,180,true),mode,dailyMode,large:strategy('large'),qual:strategy('qual')};
+ const completionMode=x.completionMode??'cumulative';if(!['cumulative','single'].includes(completionMode))throw Error('Invalid P3 completion rule');
+ return {completionMode,target:completionMode==='single'?null:cents(x.target,'Funded profit target'),drawdown:cents(x.drawdown,'Maximum drawdown'),cap:cents(x.cap,'Payout cap',125),split:number(x.split,'Payout split',0,100)/100,cycles:number(x.cycles,'Payout cycles',1,10,true),days:number(x.days,'Funded horizon',1,180,true),mode,dailyMode,large:strategy('large'),qual:strategy('qual')};
 }
 // Separate payout rules are opt-in; legacy R1/R2 settings and outputs remain unchanged.
 function normalizePhases(base, phases){
@@ -49,7 +50,7 @@ function simulate(n,random,ledger=false){
  openPhase(0,balance);
  for(day=1;day<=n.days;day++){
   const stage=!targetHit?0:cycle+1, st=stages[stage],rule=n.phases?.[cycle],threshold=rule?.threshold??QUAL,s=stage===0?n.large:(rule?.strategy??n.qual);st.entered=true;st.days++;
-  openPhase(stage,balance);const start=balance;let dead=false;
+  openPhase(stage,balance);const start=balance;let dead=false,firstWin=false;
   for(let j=0;j<s.trades;j++){
    const stake=risk.adaptiveStake(stage===0?n.adaptive:null,s.loss,s.win,balance-floor,s.daily?Math.max(0,s.daily+balance-start):Infinity,riskState);
    if(!stake.loss){if(j===0){st.days--;day--;status='unfinished';if(ledger)history.push({day,stage,balance,floor,qualified,paused:true});return {status,cycle,balance,gross,net,trades,wins,losses,days:day,stages,payouts,history,...(phaseLedger?{phaseLedger}:{})};}break;}
@@ -62,7 +63,8 @@ function simulate(n,random,ledger=false){
    if(cycle===0&&n.mode==='close'){peak=Math.max(peak,balance);floor=Math.min(0,peak-n.drawdown);}
    if(s.daily&&balance-start<=-s.daily){if((s.dailyMode??n.dailyMode)==='fail')dead=true;break;}
    // Stop at the target or a qualifying daily net profit; do not count multiple wins as days.
-   if(stage===0&&balance>=n.target)break;
+   if(stage===0&&n.completionMode==='single'&&win){firstWin=true;break;}
+   if(stage===0&&n.completionMode!=='single'&&balance>=n.target)break;
    if(stage!==0&&balance-start>=threshold)break;
   }
   if(phaseLedger)phaseLedger[stage].closing=balance;
@@ -71,7 +73,7 @@ function simulate(n,random,ledger=false){
   if(dead){status='failed';if(ledger)history.push({day,stage,balance,floor,qualified,failed:true});break;}
   if(cycle===0&&n.mode==='eod'){peak=Math.max(peak,balance);floor=Math.min(0,peak-n.drawdown);}
   if(balance-start>=threshold)qualified++;
-  if(!targetHit&&balance>=n.target){if(rule?.additional!==null&&rule?.additional!==undefined)qualified=netDay>=threshold?1:0;targetHit=true;st.completed=true;stages[1].entered=true;openPhase(1,balance);if(n.phases){stages[1].entryBalance=balance;stages[1].entryQualifying=qualified;}}
+  if(!targetHit&&(n.completionMode==='single'?firstWin:balance>=n.target)){if(rule?.additional!==null&&rule?.additional!==undefined)qualified=netDay>=threshold?1:0;targetHit=true;st.completed=true;stages[1].entered=true;openPhase(1,balance);if(n.phases){stages[1].entryBalance=balance;stages[1].entryQualifying=qualified;}}
   // A target day itself can complete the fifth qualifying day; no extra risk is required.
   if(targetHit){
    const amount=rule?phaseEligible(balance,qualified,cycle,lastPost,rule):eligible(balance,qualified,cycle,lastPost,n.cap);
@@ -102,11 +104,12 @@ function calculate(inputs,options={}){
  const cycles=Array.from({length:n.cycles},()=>({count:0,gross:0,net:0,before:0,after:0,day:stat()}));
  const totals={complete:0,failed:0,unfinished:0,trades:0,days:0,wins:0,losses:0,gross:0,net:0,balance:0,payouts:0};
  const successTrades=stat(),successDays=stat();
+ const completed={gross:0,net:0,balance:0,payouts:cycles.map(()=>({gross:0,net:0,before:0,after:0})),phasePnl:n.phases?stage.map(()=>0):null};
  const profit=n.phases?stage.map(()=>({opening:0,closing:0,gross:0,cash:0,winningProfit:0,losingLoss:0,tradingPnl:0,expectedPnl:0,riskLoss:0,riskWin:0})):null;
  const strategies=n.phases?[n.large,...n.phases.map(p=>p.strategy)]:null;
  for(let i=0;i<count;i++){
   const r=simulate(n,random);totals[r.status]++;for(const k of ['trades','days','wins','losses','gross','net','balance'])totals[k]+=r[k];totals.payouts+=r.cycle;
-  if(r.status==='complete'){add(successTrades,r.trades);add(successDays,r.days);}
+  if(r.status==='complete'){add(successTrades,r.trades);add(successDays,r.days);for(const k of ['gross','net','balance'])completed[k]+=r[k];r.payouts.forEach((v,j)=>{const a=completed.payouts[j];a.gross+=v.gross;a.net+=v.received;a.before+=v.before;a.after+=v.after;});if(completed.phasePnl)r.phaseLedger.forEach((l,j)=>{if(l)completed.phasePnl[j]+=l.closing-l.opening+l.gross;});}
   const terminal=r.stages.findLastIndex(s=>s.entered&&!s.completed);
   if(terminal>=0&&r.status!=='complete')stage[terminal][r.status]++;
   r.stages.forEach((s,j)=>{const a=stage[j];if(s.entered){a.entered++;a.entryBalance+=s.entryBalance??0;a.entryQualifying+=s.entryQualifying??0;}if(s.completed){a.completed++;add(a.successTrades,s.trades);add(a.successDays,s.days);}for(const k of ['trades','days','wins','losses','qualifiedDays','losingDays','otherDays'])a[k]+=s[k];});
@@ -122,7 +125,8 @@ function calculate(inputs,options={}){
  }
  const mean={};for(const k of ['trades','days','wins','losses','payouts'])mean[k]=totals[k]/count;for(const k of ['gross','net'])mean[k]=totals[k]/count/100;
  // Failed accounts have no remaining withdrawable balance; pending/complete balance only is shown separately.
- return {trials:count,complete:totals.complete/count,failed:totals.failed/count,unfinished:totals.unfinished/count,mean,successTrades:read(successTrades),successDays:read(successDays),
+ const completedAccount=totals.complete?{count:totals.complete,gross:completed.gross/totals.complete/100,net:completed.net/totals.complete/100,balance:completed.balance/totals.complete/100,payouts:completed.payouts.map(v=>Object.fromEntries(Object.entries(v).map(([k,x])=>[k,x/totals.complete/100]))),phasePnl:completed.phasePnl?.map(v=>v/totals.complete/100)??null}:null;
+ return {completionMode:n.completionMode,completedAccount,trials:count,complete:totals.complete/count,failed:totals.failed/count,unfinished:totals.unfinished/count,mean,successTrades:read(successTrades),successDays:read(successDays),
   stages:stage.map(s=>({entered:s.entered/count,completed:s.completed/count,conditional:s.entered?s.completed/s.entered:null,trades:s.trades/count,days:s.days/count,wins:s.wins/count,losses:s.losses/count,successTrades:read(s.successTrades),successDays:read(s.successDays),qualifiedDays:s.qualifiedDays/count,losingDays:s.losingDays/count,otherDays:s.otherDays/count,failed:s.failed/count,unfinished:s.unfinished/count,...(n.phases?{averageEntryBalance:s.entered?s.entryBalance/s.entered/100:null,averageEntryQualifying:s.entered?s.entryQualifying/s.entered:null}:{})})),
   ...(profit?{fundedProfit:profit.map((p,i)=>{
    const s=strategies[i],entries=stage[i].entered,expectancy=(s.wr*s.win-(1-s.wr)*s.loss)/100;
