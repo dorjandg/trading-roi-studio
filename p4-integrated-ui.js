@@ -12,6 +12,66 @@ for(const [v,l] of [['legacy','Legacy single payout'],['integrated','P1–P5 · 
 const status=element('span','');status.id='r7-status';status.setAttribute('role','status');
 const modeRow=element('div',undefined,'r7-mode-row');const lab=element('label','Calculation model');lab.htmlFor=mode.id;modeRow.append(lab,mode,status);
 document.querySelector('.p4-profile').append(modeRow);
+// R21: a presentation-only focus view. No profile, layout, or calculation keys are written.
+const focusButton=element('button','Show all details');focusButton.type='button';focusButton.id='r21-view-toggle';focusButton.setAttribute('aria-pressed','false');focusButton.setAttribute('aria-controls','workspace r21-summary');focusButton.dataset.r7Only='';focusButton.className='r7-inline';modeRow.append(focusButton);
+const focusRoot=element('section');focusRoot.id='r21-summary';focusRoot.setAttribute('aria-label','Calculator summary');focusRoot.dataset.r7Only='';
+document.querySelector('#workspace').before(focusRoot);
+let focusView=true;
+function syncFocusView(){
+ document.body.toggleAttribute('data-r21-focus',active()&&focusView);
+ focusButton.textContent=focusView?'Show all details':'Show simple summary';
+ focusButton.setAttribute('aria-pressed',String(!focusView));
+}
+focusButton.addEventListener('click',()=>{focusView=!focusView;syncFocusView()});
+const focusCSS=element('style');
+focusCSS.textContent=`
+body[data-r7-active]:not([data-r21-focus]) #r21-summary{display:none!important}
+body[data-r21-focus] #workspace>details[data-panel]:not([data-panel="inputs"]):not([data-panel="challenge"]){display:none!important}
+body[data-r21-focus] #mp-results,body[data-r21-focus] #pp-results,body[data-r21-focus] #extra-challenge>.p4-prob-results{display:none!important}
+#r21-summary{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:8px 0;background:var(--panel);min-width:0}
+#r21-summary h2{font-size:17px;margin:0 0 5px}#r21-summary h3{font-size:13px;margin:0 0 4px}
+#r21-summary .r21-block{padding-top:9px;margin-top:9px;border-top:1px solid var(--border)}
+#r21-summary .r21-phases{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#r21-summary .r21-phase{min-width:0;padding:7px;border:1px solid var(--border);border-radius:6px;background:var(--field)}
+#r21-summary .r21-phase strong{display:block;font-size:15px;line-height:1.25}
+#r21-summary .r21-phase small{display:block;color:var(--label);font-size:11px;line-height:1.35}
+#r21-summary .r21-phase h4{font-size:11px;margin:0 0 5px;line-height:1.3}
+#r21-summary .p4-prob-results{grid-template-columns:repeat(4,minmax(0,1fr))}
+#r21-summary .r21-wd{font-size:12px;margin:5px 0 0}
+#r21-summary .r21-emphasis strong{color:var(--positive)}
+@media(max-width:800px){#r21-summary .r21-phases{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){#r21-summary{padding:8px}#r21-summary .p4-prob-results,#r21-summary .r21-phases{grid-template-columns:repeat(2,minmax(0,1fr))}}
+`;
+document.head.append(focusCSS);
+function focusMessage(message){focusRoot.replaceChildren(element('h2','Results summary'));note(focusRoot,message)}
+function renderFocus(c){
+ const {m,r}=c,g=m.goal,ca=r.completedAccount;
+ focusRoot.replaceChildren(element('h2','Results summary'));
+ const block=(name,items,description)=>{const n=element('section',undefined,'r21-block');n.append(element('h3',name));cards(n,items);if(description)note(n,description);focusRoot.append(n);return n};
+ block('One account completing both payouts',[
+  ['Payout 1 · cash',money(ca?.payouts[0]?.net)],
+  ['Payout 2 · cash',money(ca?.payouts[1]?.net)],
+  ['Total cash (after split)',money(ca?.net)],
+  ['Remaining account balance',money(ca?.balance)]
+ ],'Same completed account; excludes fees and unsuccessful accounts.');
+ const plan=block('Full plan · including retries',[
+  ['Target completed accounts',fmt(m.target)],
+  ['Expected cash',money(g?.income)],
+  ['Expected fees',money(g?.cost)],
+  ['Expected net profit',money(g?.net)],
+  ['Net ROI',g?.roi==null?'—':fmt(g.roi)+'%'],
+  ['Expected trades',fmt(g?.trades)],
+  ['Expected account-days',fmt(g?.days)],
+  ['Both payouts / evaluation',pct(m.q)]
+ ],'Includes failed and unfinished retries, and partial payouts. Account-days are not calendar days.');
+ if(!g)note(plan,'No sampled route completes both payouts; goal totals are unavailable.');
+ const phase=element('section',undefined,'r21-block');phase.append(element('h3','Phase-by-phase progress'));
+ const list=element('div',undefined,'r21-phases');
+ for(const s of m.rows){const box=element('article',undefined,'r21-phase');box.append(element('h4',title[s.phase-1]),element('strong',pct(s.conditional)),element('small','Pass / phase entry'),element('small','Avg trades: '+fmt(s.tradesPerEntry)),element('small','Avg days: '+fmt(s.daysPerEntry)));list.append(box)}
+ phase.append(list);const wd=(r.fundedProfit||[]).slice(1);if(wd.length)phase.append(element('p',wd.map(x=>short[x.phase-1]+' WD trading P/L / entry: '+money(x.perEntry.tradingPnl)).join('  ·  '),'r21-wd'));
+ note(phase,'Phase averages include all phase entries. All amounts and probabilities are model estimates, not guaranteed outcomes.');focusRoot.append(phase);
+}
+
 const containers={};const names=['dashboard','details','funnel','breakEven','scenarios','strategies','finance','account','efficiency','threshold','productivity','risk','budget','time','comparison','matrix','ranking','custom'];
 for(const k of names){const panel=document.querySelector('details[data-panel="'+k+'"]');for(const child of Array.from(panel.children))if(child.tagName!=='SUMMARY')child.dataset.r7Legacy='';const root=element('div');root.id='r7-'+k;root.dataset.r7Only='';panel.append(root);containers[k]=root;}
 const inputs=document.querySelector('details[data-panel=inputs] .p4inputs');
@@ -133,12 +193,12 @@ function cards(root,items){const grid=element('div',undefined,'p4-prob-results')
 function table(root,headers,rows){const wrap=element('div',undefined,'r7-table'),t=element('table'),head=element('thead'),hr=element('tr'),body=element('tbody');headers.forEach(h=>{const th=element('th',h);th.scope='col';hr.append(th)});head.append(hr);for(const row of rows){const tr=element('tr');row.forEach((v,i)=>tr.append(element(i===0?'th':'td',v)));body.append(tr)}t.append(head,body);wrap.append(t);root.append(wrap);return wrap}
 function note(root,s){root.append(element('p',s,'muted'))}
 function group(root,name,items){const box=element('div',undefined,'r7-group');box.append(element('h4',name));cards(box,items);root.append(box)}
-function clear(message){current=null;invalidateOptimizer();compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
+function clear(message){focusMessage(message);current=null;invalidateOptimizer();compareOut.replaceChildren();for(const root of Object.values(containers)){root.replaceChildren();note(root,message)}for(const id of ['r1','r2','r3','r4','r5','tr1','tr2','tr3','tr4','tr5'])$('r7-input-'+id).textContent='—';if(active())status.textContent=message}
 function schedule(){if(!active()||locked)return;clearTimeout(timer);clear('Inputs changed · recalculating…');timer=setTimeout(()=>{if(active())$('mp-run').click()},220)}
 function modeChange(){
  clearTimeout(timer);invalidateOptimizer();compareOut.replaceChildren();const top=$('firm').value==='Topstep';mode.disabled=!top;mode.value=top&&read(pk('mode'),'legacy')==='integrated'?'integrated':'legacy';
  restoreRisk();riskRoot.hidden=mode.value!=='integrated';document.dispatchEvent(new CustomEvent('p4-adaptive-edited'));
- document.body.toggleAttribute('data-r7-active',mode.value==='integrated');targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
+ document.body.toggleAttribute('data-r7-active',mode.value==='integrated');syncFocusView();targetLabel.textContent=active()?'Target accounts · both payouts':legacyTarget;status.textContent=active()?'Two-payout model':'Single-payout model';
  for(const k of ['cycles','cap','qualWr','qualLoss','qualWin','qualDaily','qualTrades'])$('mp-'+k).disabled=active()||$('mp-linked').checked;
  host.toggleAttribute('data-r7-bigwin',active()&&stage.value==='3');
  if(active()){mp.open=true;schedule()}else{current=null;const old=$('mp-results');old.replaceChildren();$('mp-status').textContent='Calculate for this profile.';}
@@ -186,6 +246,7 @@ compareRun.onclick=()=>{
 function render(c){
  if(!active())return;const {m,r,e,p}=c,g=m.goal,a=m.perAttempt,rows=m.rows,cycles=m.cycle,D=containers;
  for(const root of Object.values(D))root.replaceChildren();
+ renderFocus(c);
  rows.forEach((s,i)=>{$('r7-input-r'+(i+1)).textContent=pct(s.conditional);$('r7-input-tr'+(i+1)).textContent=fmt(s.tradesPerEntry)});
  const headline=[['Gross withdrawals',money(g?.gross)],['Your income (after split)',money(g?.income)],['Total costs',money(g?.cost)],['Net profit',money(g?.net)],['Net ROI',g?.roi==null?'—':fmt(g.roi)+'%'],['Total expected trades',fmt(g?.trades)]];
  D.dashboard.append(element('h4','Goal totals · all attempts'));cards(D.dashboard,headline);if(!g)note(D.dashboard,'No sampled route completes both payouts. Goal totals are unavailable; per-attempt probabilities remain valid estimates.');
